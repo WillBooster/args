@@ -77,7 +77,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `placeholder`    | Name of the value in the help and in error messages                                                                  |
 | `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages             |
 
-`--help` and `-h` are built in, and so are `--version` and its letter when `version` is set, unless the command defines an option of that name. They take no value, and win over everything else on the command line, errors included: `--help false` and `--help --help=false` print the help and exit with 0, and `--version false` prints the version. The help wins over the version, but of combined letters, as in `-vh`, the first one counts. With a value in the same argument, as in `--help=false`, they count as an unknown option, which is an error by default, and do not cancel such a request.
+`--help` and `-h` are built in, and so are `--version` and its letter when `version` is set, unless the command defines an option of that name. They take no value, and win over everything else on the command line, errors included: `--help false` and `--help --help=false` print the help and exit with 0, and `--version false` prints the version. The help wins over the version given separately. Of both in combined letters, as in `-vh`, the first one counts. With a value in the same argument, as in `--help=false`, they count as an unknown option, which is an error by default, and do not cancel such a request.
 
 Like any other option, they are ordinary words after `--` and after the first positional with `optionsFirst`, and a value where an option with `allowDashValue` takes the next word.
 
@@ -147,7 +147,7 @@ What changes for the users of the command:
 - A usage error prints one line and a hint about `--help` instead of the whole help, and only the first problem.
 - `--version` exists only when `version` is set.
 - A value given to the built-in help and version options, as in `--help=false`, is an error unless `unknownOptions` keeps it. yargs prints the help or the version for `=true`, and runs the command for any other value.
-- `--help false`, `--version false`, and `--help --help=false` print the help or the version. yargs runs the command.
+- `--help false`, `--version false`, and `--help --help=false` print the help or the version and exit with 0, and so does `-h` in place of `--help`. With the long names, yargs runs the command.
 
 ## Migrating from commander
 
