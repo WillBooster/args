@@ -1,6 +1,15 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 
-import { type Args, type ArgsOf, defineCommand, parse, parseOrExit } from '../../src/index.js';
+import {
+  type Args,
+  type ArgsOf,
+  type Command,
+  defineCommand,
+  parse,
+  parseOrExit,
+  type ParseResult,
+  runCli,
+} from '../../src/index.js';
 
 test('infers the arguments from the definitions', () => {
   const command = defineCommand({
@@ -52,6 +61,106 @@ test('infers the arguments from the definitions', () => {
   expect(parse(command, ['--out-dir', 'dist']).args.outDir).toBe('dist');
 });
 
+test('infers the arguments of functions written directly in a call', async () => {
+  interface Expected {
+    all?: boolean;
+    retry: number;
+    file: string;
+  }
+  const parsed = parse(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expectTypeOf(parsed.args).toEqualTypeOf<Expected>();
+  const args = parseOrExit(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expectTypeOf(args).toEqualTypeOf<Expected>();
+  await runCli(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      commands: [defineCommand({ name: 'sub', options: { force: { type: 'boolean' } } })],
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expect(parsed.args).toEqual(args);
+});
+
+test('infers the arguments of the root command beside subcommands written directly in a call', () => {
+  const { args } = parse(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' } },
+      commands: [
+        {
+          name: 'sub',
+          run(args) {
+            void args;
+          },
+        },
+      ],
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<{ all?: boolean }>();
+      },
+    },
+    ['sub']
+  );
+  expectTypeOf(args.all).toEqualTypeOf<boolean | undefined>();
+  expectTypeOf(args.other).toEqualTypeOf<unknown>();
+  expect(args).toEqual({});
+});
+
+test('accepts commands whose type is a choice, generic, or given explicitly', async () => {
+  const build = defineCommand({ name: 'build', options: { out: { type: 'string', default: 'dist' } } });
+  const serve = defineCommand({ name: 'serve', options: { port: { type: 'number', default: 80 } } });
+  const chosen = [build, serve][process.argv.length > 0 ? 0 : 1]!;
+
+  expectTypeOf(parse(chosen, []).args).toEqualTypeOf<{ out: string } | { port: number }>();
+  expectTypeOf(parseOrExit(chosen, [])).toEqualTypeOf<{ out: string } | { port: number }>();
+  await runCli(chosen, []);
+  expectTypeOf(wrap(build)[1]).toEqualTypeOf<{ out: string }>();
+  expectTypeOf(parse<typeof build>(build, []).args).toEqualTypeOf<{ out: string }>();
+  expect(parseOrExit<typeof build>(build, [])).toEqual({ out: 'dist' });
+});
+
 test('shares options between commands', () => {
   const shared = { verbose: { type: 'boolean' }, workingDir: { type: 'string', alias: 'w' } } as const;
   const build = defineCommand({
@@ -95,3 +204,7 @@ test('rejects wrong definitions', () => {
   });
   expect(command.name).toBe('tool');
 });
+
+function wrap<C extends Command & { commands?: undefined }>(command: C): [ParseResult<C>, ArgsOf<C>] {
+  return [parse(command, []), parseOrExit(command, [])];
+}

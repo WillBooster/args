@@ -103,6 +103,14 @@ describe('options', () => {
     );
   });
 
+  test('reports a thrown object that has no conversion to a string', () => {
+    const command = defineCommand({ name: 'tool', options: { at: { type: 'string', parse: throwWithoutPrototype } } });
+
+    expect(usageError(command, ['--at', 'x']).message).toBe(
+      "option '--at <string>' argument 'x' is invalid. [object Object]"
+    );
+  });
+
   test('applies required, conflicts, and the kinds of negation', () => {
     const command = defineCommand({
       name: 'tool',
@@ -370,6 +378,10 @@ describe('commands', () => {
       });
     }
     expect(request(command, ['--help=false', '--help'])).toMatch(/^Usage: cli/u);
+    expect(request(command, ['--help', '--help=false'])).toMatch(/^Usage: cli/u);
+    expect(request(command, ['--help', 'false'])).toMatch(/^Usage: cli/u);
+    expect(request(command, ['--version', '--help'])).toMatch(/^Usage: cli/u);
+    expect(request(command, ['--version', 'false', '--nope'])).toBe('1.2.3\n');
     expect(request(command, ['-v', '--help=false'])).toBe('1.2.3\n');
     expect(request(command, ['-ha'])).toMatch(/^Usage: cli/u);
     expect(request(root, ['--help=false', 'group', '--help'])).toMatch(/^Usage: tool group/u);
@@ -493,4 +505,8 @@ function request(command: Command, argv: string[]): string {
 
 function quoteInError(value: string): string {
   throw new Error(`Cannot read ${value}.`);
+}
+
+function throwWithoutPrototype(): never {
+  throw Object.create(null);
 }
