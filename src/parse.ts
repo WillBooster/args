@@ -1,6 +1,7 @@
 import { CliExit, messageOf, UsageError } from './errors.js';
 import { flagLabel, renderHelp } from './help.js';
 import {
+  canHoldSecret,
   createScope,
   enterCommand,
   type Flag,
@@ -60,10 +61,16 @@ export function reportable(scope: Scope, error: unknown): unknown {
 
 type ValuedOption = Exclude<Option, { type: 'boolean' }>;
 
+/**
+ * Words an error. Text from the command line, even the name of an unknown option, may be in the message only when
+ * `canQuote` is true, because a secret value can end up anywhere on a malformed command line.
+ */
+type DescribeError = (canQuote: boolean) => string;
+
 class Parser {
   scope: Scope;
   /** The help must be printed even when the rest of the command line is wrong, so an error waits until the end. */
-  private firstError: UsageError | undefined;
+  private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
   private readonly values = new Map<string, unknown>();
   private readonly words: string[] = [];
@@ -99,11 +106,12 @@ class Parser {
 
     this.enterDefaultCommand();
     const { command, options, path } = this.scope;
-    if (!isRunnable(command)) this.fail(`missing command for '${command.name}'`);
+    if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
     const positionals = this.assignWords();
     for (const [key, option] of options) this.completeOption(key, option);
     for (const [key, positional] of positionals) this.completePositional(key, positional);
-    if (this.firstError) throw this.firstError;
+    // Only now is the command selected whose secrets count.
+    if (this.describeFirstError) throw new UsageError(this.describeFirstError(!canHoldSecret(this.scope)));
     this.applyDefaults([...options, ...positionals]);
 
     return {
@@ -137,7 +145,11 @@ class Parser {
         return;
       }
       if (!hasPositionals(command)) {
-        this.fail(`unknown command ${quote(word)}`);
+        this.fail((canQuote) =>
+          canQuote
+            ? `unknown command ${quote(word)}`
+            : `unknown command. Available commands are ${command.commands!.map(({ name }) => name).join(', ')}.`
+        );
         return;
       }
     }
@@ -230,8 +242,8 @@ class Parser {
       return taken.length;
     }
     if (handling === 'positional') this.words.push(token);
-    else if (isBuiltInWithValue) this.fail(`option '${name}' does not take the value ${quote(inline)}`);
-    else this.fail(`unknown option ${quote(name)}`);
+    else if (isBuiltInWithValue) this.failForValue(name, inline);
+    else this.fail((canQuote) => `unknown option ${canQuote ? quote(name) : `in argument ${index + 1}`}`);
     return 1;
   }
 
@@ -248,7 +260,7 @@ class Parser {
     const literal = detached ? following : inline;
     if (literal === undefined) this.values.set(key, !negated);
     else if (!negated && isBooleanLiteral(literal)) this.values.set(key, literal === 'true');
-    else this.fail(`option '${flagLabel(key, option)}' does not take the value ${quote(literal)}`);
+    else this.failForValue(flagLabel(key, option), literal);
     return detached ? 2 : 1;
   }
 
@@ -261,7 +273,7 @@ class Parser {
   ): number {
     let next = index + 1;
     const inlineOnly = option.valueOptional === 'inline';
-    if (option.once && this.values.has(key)) this.fail(`option '${flagLabel(key, option)}' cannot be repeated`);
+    if (option.once && this.values.has(key)) this.fail(() => `option '${flagLabel(key, option)}' cannot be repeated`);
     if (inline !== undefined) {
       this.storeOption(key, option, inline);
     } else if (!inlineOnly && next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {
@@ -269,7 +281,7 @@ class Parser {
     } else if (option.valueOptional) {
       this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
     } else {
-      this.fail(`option '${flagLabel(key, option)}' argument missing`);
+      this.fail(() => `option '${flagLabel(key, option)}' argument missing`);
     }
     if (option.multiple === 'greedy' && !inlineOnly) {
       while (next < argv.length && isWord(argv[next]!)) this.storeOption(key, option, argv[next++]!);
@@ -294,9 +306,11 @@ class Parser {
     previous: unknown,
     label: () => string
   ): unknown {
-    const secret = 'secret' in definition && definition.secret;
-    const invalid = (reason: string): void =>
-      this.fail(secret ? `${label()} is invalid.` : `${label()} ${quote(value)} is invalid. ${reason}`);
+    const invalid = (reason: string, canHoldValue = false): void =>
+      this.fail((canQuote) => {
+        if (canQuote) return `${label()} ${quote(value)} is invalid. ${reason}`;
+        return definition.secret || canHoldValue ? `${label()} is invalid.` : `${label()} is invalid. ${reason}`;
+      });
     if (definition.type === 'number') {
       const number = toNumber(value);
       if (number === undefined) invalid('Expected a number.');
@@ -310,7 +324,8 @@ class Parser {
     try {
       return definition.parse(value, previous);
     } catch (error) {
-      invalid(messageOf(error));
+      // `JSON.parse` and the like quote the value in their messages. Only a `UsageError` is worded for the user.
+      invalid(messageOf(error), !(error instanceof UsageError));
       return undefined;
     }
   }
@@ -329,13 +344,16 @@ class Parser {
         this.values.set(key, this.convert(positional, words.shift()!, undefined, label));
       }
     }
-    if (words.length > 0) {
-      const limit = this.words.length - words.length;
-      this.fail(
-        `too many arguments for '${command.name}'. Expected ${limit} argument${limit === 1 ? '' : 's'} but got ${this.words.length}: ${this.words.map(escapeControls).join(', ')}.`
-      );
-    }
+    if (words.length > 0) this.failForExcess(this.words.length - words.length);
     return positionals;
+  }
+
+  private failForExcess(limit: number): void {
+    const { command } = this.scope;
+    this.fail((canQuote) => {
+      const given = canQuote ? `: ${this.words.map(escapeControls).join(', ')}` : '';
+      return `too many arguments for '${command.name}'. Expected ${limit} argument${limit === 1 ? '' : 's'} but got ${this.words.length}${given}.`;
+    });
   }
 
   private applyDefaults(definitions: readonly [string, Option | Positional][]): void {
@@ -353,15 +371,17 @@ class Parser {
       const conflict = option.conflicts?.find((other) => this.values.has(other));
       const other = conflict === undefined ? undefined : this.scope.options.get(conflict);
       if (other) {
-        this.fail(`option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict!, other)}'`);
+        this.fail(
+          () => `option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict!, other)}'`
+        );
       }
       return;
     }
-    if (option.required) this.fail(`required option '${flagLabel(key, option)}' not specified`);
+    if (option.required) this.fail(() => `required option '${flagLabel(key, option)}' not specified`);
   }
 
   private completePositional(key: string, positional: Positional): void {
-    if (positional.required && !this.values.has(key)) this.fail(`missing required argument '${key}'`);
+    if (positional.required && !this.values.has(key)) this.fail(() => `missing required argument '${key}'`);
   }
 
   private enterDefaultCommand(): boolean {
@@ -372,8 +392,12 @@ class Parser {
     return true;
   }
 
-  private fail(message: string): void {
-    this.firstError ??= new UsageError(message);
+  private failForValue(label: string, value: string): void {
+    this.fail((canQuote) => `option '${label}' does not take ${canQuote ? `the value ${quote(value)}` : 'this value'}`);
+  }
+
+  private fail(describe: DescribeError): void {
+    this.describeFirstError ??= describe;
   }
 }
 

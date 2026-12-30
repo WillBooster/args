@@ -75,7 +75,14 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it               |
 | `hidden`         | Leaves the option out of the help                                                                                    |
 | `placeholder`    | Name of the value in the help and in error messages                                                                  |
-| `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages             |
+| `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages. See below  |
+
+A secret value can end up anywhere on a malformed command line, for example as the value of another option. When the selected command, one of its parents, or a subcommand below it declares a `secret`, no error message of this package therefore quotes the command line:
+
+- An unknown option is reported by its position, because its name can contain the value, as in `--keysVALUE`.
+- What `parse` throws is shown only when it is a `UsageError`, because errors such as that of `JSON.parse` quote the value.
+- What `check` throws is always shown, so it must not contain a value, and neither must a `UsageError`.
+- A value given to a subcommand beside the one that declares the `secret` can still be quoted.
 
 `--help` and `-h` are built in, and so are `--version` and its letter when `version` is set, unless the command defines an option of that name. They take no value, and win over everything else on the command line, errors included: `--help false` and `--help --help=false` print the help and exit with 0, and `--version false` prints the version. The help wins over the version given separately. Of both in combined letters, as in `-vh`, the first one counts. With a value in the same argument, as in `--help=false`, they count as an unknown option, which is an error by default, and do not cancel such a request.
 
@@ -99,7 +106,7 @@ const start = defineCommand({
 
 ### Positionals
 
-Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, and `parse` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`.
+Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, `parse`, and `secret` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`.
 
 ### Commands
 

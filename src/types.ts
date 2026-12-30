@@ -21,7 +21,17 @@ export interface BooleanOption extends CommonOption {
   negation?: 'allow' | 'forbid' | 'only';
 }
 
-interface ValueOption extends CommonOption {
+interface Secrecy {
+  /**
+   * Keeps the value, the default, the choices, and the message that `parse` throws out of the help and the error
+   * messages. No error message then quotes the command line, in this command, its subcommands, and its parents, because
+   * the value can end up anywhere on a malformed one. There, `parse` of another option must throw a `UsageError` for its
+   * message to be shown, and what `check` throws must not contain a value.
+   */
+  secret?: boolean;
+}
+
+interface ValueOption extends CommonOption, Secrecy {
   required?: boolean;
   /**
    * Collects an array: `true` takes one value per occurrence, and `'greedy'` takes every following word up to the
@@ -40,11 +50,6 @@ interface ValueOption extends CommonOption {
   once?: boolean;
   /** Name of the value in the help and in error messages. */
   placeholder?: string;
-  /**
-   * Keeps the value, the default, and the choices out of the help and the error messages. The message that `parse` throws
-   * is left out too, because it can quote the value.
-   */
-  secret?: boolean;
 }
 
 interface StringValue {
@@ -67,7 +72,7 @@ export interface StringOption extends ValueOption, StringValue {}
 export interface NumberOption extends ValueOption, NumberValue {}
 export type Option = BooleanOption | StringOption | NumberOption;
 
-interface CommonPositional {
+interface CommonPositional extends Secrecy {
   description?: string;
   required?: boolean;
   /** Takes all the remaining words as an array. Only the last positional can be variadic. */

@@ -32,6 +32,24 @@ export function inheritedFrom(scope: Scope, key: keyof Command): Command | undef
   return scope.path.findLast((command) => command[key] !== undefined);
 }
 
+/**
+ * Whether the command line can hold a secret: one of the selected command, of its parents, or of a subcommand below it,
+ * whose name can be missing or misspelled.
+ */
+export function canHoldSecret({ command, path }: Scope): boolean {
+  return path.some(declaresSecret) || hasSecretBelow(command);
+}
+
+function hasSecretBelow({ commands = [] }: Command): boolean {
+  return commands.some((command) => declaresSecret(command) || hasSecretBelow(command));
+}
+
+function declaresSecret({ options = {}, positionals = {} }: Command): boolean {
+  return [...Object.values(options), ...Object.values(positionals)].some(
+    (definition) => definition.type !== 'boolean' && definition.secret
+  );
+}
+
 export function isRunnable(command: Command): boolean {
   return !command.commands || command.run !== undefined || hasPositionals(command);
 }
