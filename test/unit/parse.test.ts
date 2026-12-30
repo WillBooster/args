@@ -350,6 +350,47 @@ describe('commands', () => {
     expect(usageError(rank, ['--version']).message).toBe("unknown option '--version'");
   });
 
+  test('rejects a value of the built-in options instead of skipping the command', () => {
+    const options = { all: { type: 'boolean', alias: 'a' } } as const;
+    const command = { name: 'cli', version: '1.2.3', versionAlias: 'v', options };
+
+    for (const [token, name, value] of [
+      ['--help=false', '--help', 'false'],
+      ['--help=true', '--help', 'true'],
+      ['--version=', '--version', ''],
+      ['-h=junk', '-h', 'junk'],
+      ['-ah=false', '-h', 'false'],
+      ['-v=1', '-v', '1'],
+    ] as const) {
+      expect(usageError(command, [token])).toMatchObject({
+        exitCode: 1,
+        message: `option '${name}' does not take the value '${value}'`,
+      });
+    }
+    expect(request(command, ['--help=false', '--help'])).toMatch(/^Usage: cli/u);
+    expect(request(command, ['-v', '--help=false'])).toBe('1.2.3\n');
+    expect(usageError({ name: 'cli' }, ['--version=1']).message).toBe("unknown option '--version'");
+    expect(parse({ name: 'cli', options: { help: { type: 'boolean' } } }, ['--help=false']).args).toEqual({
+      help: false,
+    });
+  });
+
+  test('passes a built-in option with a value on to a wrapped command', () => {
+    const command = {
+      name: 'cli',
+      version: '1.2.3',
+      positionals: { args: { type: 'string', variadic: true } },
+    } as const;
+    const argv = ['--help=all', 'x', '--version=2', '-h=1'];
+
+    expect(parse({ ...command, unknownOptions: 'positional' }, argv).args).toEqual({ args: argv });
+    expect(parse({ ...command, unknownOptions: 'separate' }, argv)).toMatchObject({
+      args: { args: ['x'] },
+      unknown: ['--help=all', '--version=2', '-h=1'],
+    });
+    expect(request({ ...command, unknownOptions: 'positional' }, ['x', '--help'])).toMatch(/^Usage: cli/u);
+  });
+
   test('lets the closest hook change a usage error', () => {
     const command = {
       ...root,
