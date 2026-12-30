@@ -1,0 +1,95 @@
+import { expect, expectTypeOf, test } from 'bun:test';
+
+import { type Args, type ArgsOf, defineCommand, parse, parseOrExit } from '../../src/index.js';
+
+test('infers the arguments from the definitions', () => {
+  const command = defineCommand({
+    name: 'tool',
+    options: {
+      dryRun: { type: 'boolean', alias: ['dry', 'd'] },
+      force: { type: 'boolean', default: false },
+      syncBase: { type: 'boolean', negation: 'only' },
+      outDir: { type: 'string', required: true },
+      mode: { type: 'string', choices: ['fast', 'safe'] },
+      level: { type: 'string', choices: ['low', 'high'], default: 'low' },
+      retry: { type: 'number', default: 3 },
+      include: { type: 'string', multiple: 'greedy' },
+      ignore: { type: 'string', multiple: true, default: ['.git'] },
+      endpoint: { type: 'string', valueOptional: true },
+      since: { type: 'string', parse: (value) => new Date(value) },
+    },
+    positionals: {
+      target: { type: 'string', default: '.' },
+      pid: { type: 'number' },
+      files: { type: 'string', variadic: true },
+    },
+    run(args) {
+      expectTypeOf(args).toEqualTypeOf<Expected>();
+    },
+  });
+  interface Expected {
+    dryRun?: boolean;
+    force: boolean;
+    syncBase: boolean;
+    outDir: string;
+    mode?: 'fast' | 'safe';
+    level: 'low' | 'high';
+    retry: number;
+    include?: string[];
+    ignore: string[];
+    endpoint?: string | true;
+    since?: Date;
+    target: string;
+    pid?: number;
+    files: string[];
+  }
+
+  expectTypeOf<ArgsOf<typeof command>>().toEqualTypeOf<Expected>();
+  expectTypeOf(parse(command, ['--out-dir', 'dist']).args).toEqualTypeOf<Expected>();
+  expectTypeOf(() => parseOrExit(command)).returns.toEqualTypeOf<Expected>();
+  expect(parse(command, ['--out-dir', 'dist']).args.outDir).toBe('dist');
+});
+
+test('shares options between commands', () => {
+  const shared = { verbose: { type: 'boolean' }, workingDir: { type: 'string', alias: 'w' } } as const;
+  const build = defineCommand({
+    name: 'build',
+    options: { ...shared, watch: { type: 'boolean' } },
+    run({ verbose, watch, workingDir }) {
+      expectTypeOf(verbose).toEqualTypeOf<boolean | undefined>();
+      expectTypeOf(watch).toEqualTypeOf<boolean | undefined>();
+      expectTypeOf(workingDir).toEqualTypeOf<string | undefined>();
+    },
+  });
+  const root = defineCommand({ name: 'tool', options: shared, commands: [build] });
+  // @ts-expect-error -- its arguments depend on the selected subcommand.
+  void ((): unknown => parseOrExit(root));
+
+  const { args } = parse(root, ['build', '--watch']);
+  expectTypeOf<Args<typeof shared>>().toEqualTypeOf<{ verbose?: boolean; workingDir?: string }>();
+  expectTypeOf(args.watch).toEqualTypeOf<unknown>();
+  expectTypeOf(args.verbose).toEqualTypeOf<boolean | undefined>();
+  expect(args).toEqual({ watch: true });
+});
+
+test('rejects wrong definitions', () => {
+  const command = defineCommand({
+    name: 'tool',
+    options: {
+      // @ts-expect-error -- a boolean cannot have choices.
+      force: { type: 'boolean', choices: ['yes'] },
+      // @ts-expect-error -- the default must be a number.
+      retry: { type: 'number', default: '3' },
+    },
+  });
+  defineCommand({
+    name: 'tool',
+    options: { force: { type: 'boolean' } },
+    run(args, { rest }) {
+      // @ts-expect-error -- the option is not defined.
+      void args.unknown;
+      expectTypeOf(rest).toEqualTypeOf<readonly string[]>();
+    },
+  });
+  expect(command.name).toBe('tool');
+});

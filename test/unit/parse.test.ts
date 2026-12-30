@@ -1,0 +1,407 @@
+import { describe, expect, test } from 'bun:test';
+
+import { CliExit, type Command, defineCommand, parse, UsageError } from '../../src/index.js';
+
+const options = {
+  dryRun: { type: 'boolean', alias: ['dry', 'd'] },
+  verbose: { type: 'boolean', alias: 'v' },
+  outDir: { type: 'string', alias: 'o' },
+  retry: { type: 'number', alias: 'r' },
+  input: { type: 'string', alias: 'i', multiple: 'greedy' },
+  path: { type: 'string', multiple: true },
+  mode: { type: 'string', choices: ['fast', 'safe'] },
+  endpoint: { type: 'string', valueOptional: true },
+  message: { type: 'string', allowDashValue: true },
+  c: { type: 'string' },
+} as const;
+const tool = defineCommand({
+  name: 'tool',
+  options,
+  positionals: { files: { type: 'string', variadic: true } },
+});
+
+describe('options', () => {
+  test.each<[string, string[], Record<string, unknown>]>([
+    ['kebab-case, camelCase, and aliases', ['--out-dir', 'a', '--dryRun'], { outDir: 'a', dryRun: true }],
+    ['multi-letter alias', ['--dry'], { dryRun: true }],
+    ['negated alias', ['--no-dry'], { dryRun: false }],
+    ['= keeps later equal signs', ['--out-dir=a=b'], { outDir: 'a=b' }],
+    ['empty values', ['--out-dir', '', '-c='], { outDir: '', c: '' }],
+    ['spelling of numeric strings', ['--out-dir', '1e3', '-c', '007'], { outDir: '1e3', c: '007' }],
+    ['negative numbers', ['--retry', '-5', '--out-dir', '-1.5'], { retry: -5, outDir: '-1.5' }],
+    ['boolean literals', ['--dry-run=false', '-v=true'], { dryRun: false, verbose: true }],
+    ['the last of repeated values', ['-o', 'a', '-o', 'b', '-d', '--no-dry-run'], { outDir: 'b', dryRun: false }],
+    ['clusters', ['-dvo', 'out'], { dryRun: true, verbose: true, outDir: 'out' }],
+    ['attached short values', ['-dr5', '-oout', '-c=x'], { dryRun: true, retry: 5, outDir: 'out', c: 'x' }],
+    [
+      'greedy values up to an option',
+      ['-i', 'a', '-1', '-', '-d', '-i', 'b'],
+      { input: ['a', '-1', '-', 'b'], dryRun: true },
+    ],
+    ['greedy values after =', ['--input=a', 'b', '--dry'], { input: ['a', 'b'], dryRun: true }],
+    ['one value per occurrence', ['--path', 'a', 'x', '--path', 'b'], { path: ['a', 'b'], files: ['x'] }],
+    ['an omitted optional value', ['--endpoint', '-d'], { endpoint: true, dryRun: true }],
+    ['an optional value ended by --', ['--endpoint', '--', 'x'], { endpoint: true, files: ['x'] }],
+    ['a given optional value', ['--endpoint', 'x'], { endpoint: 'x' }],
+    ['dash values when allowed', ['--message', '--dry', '--message', '--'], { message: '--' }],
+  ])('accepts %s', (_, argv, expected) => {
+    expect(parse(tool, argv).args).toEqual({ files: [], ...expected });
+  });
+
+  test.each<[string[], string]>([
+    [['--unknown=1'], "unknown option '--unknown'"],
+    [['-dx'], "unknown option '-x'"],
+    [['--no-out-dir'], "unknown option '--no-out-dir'"],
+    [['--out-dir', '--dry'], "option '-o, --out-dir <string>' argument missing"],
+    [['--input'], "option '-i, --input <string...>' argument missing"],
+    [['-r', 'x'], "option '-r, --retry <number>' argument 'x' is invalid. Expected a number."],
+    [['--retry='], "option '-r, --retry <number>' argument '' is invalid. Expected a number."],
+    [['--mode', 'slow'], "option '--mode <string>' argument 'slow' is invalid. Allowed choices are fast, safe."],
+    [['--verbose=yes'], "option '-v, --verbose' does not take the value 'yes'"],
+    [['--no-verbose=false'], "option '-v, --verbose' does not take the value 'false'"],
+    [['--\u001B[2J\u009B'], String.raw`unknown option '--\x1b[2J\x9b'`],
+  ])('rejects %p', (argv, message) => {
+    expect(usageError(tool, argv).message).toBe(message);
+  });
+
+  test('replaces defaults and hands out fresh copies of them', () => {
+    const command = defineCommand({
+      name: 'tool',
+      options: { ignore: { type: 'string', multiple: true, default: ['.git'] } },
+      positionals: { paths: { type: 'string', variadic: true, default: ['.'] } },
+    });
+    parse(command, []).args.ignore.push('changed');
+
+    expect(parse(command, []).args).toEqual({ ignore: ['.git'], paths: ['.'] });
+    expect(parse(command, ['--ignore', 'a', 'b']).args).toEqual({ ignore: ['a'], paths: ['b'] });
+  });
+
+  test('converts values and passes the previous one', () => {
+    const command = defineCommand({
+      name: 'tool',
+      options: {
+        warn: { type: 'string', multiple: true, parse: (value) => value.split('=') },
+        grep: {
+          type: 'string',
+          parse(value, previous) {
+            if (previous !== undefined) throw new Error('Give it once.');
+            return new RegExp(value, 'u');
+          },
+        },
+      },
+    });
+
+    expect(parse(command, ['--warn', 'a=1', '--warn', 'b=2', '--grep', 'x']).args).toEqual({
+      warn: [
+        ['a', '1'],
+        ['b', '2'],
+      ],
+      grep: /x/u,
+    });
+    expect(usageError(command, ['--grep', 'a', '--grep', 'b']).message).toBe(
+      "option '--grep <string>' argument 'b' is invalid. Give it once."
+    );
+  });
+
+  test('applies required, conflicts, and the kinds of negation', () => {
+    const command = defineCommand({
+      name: 'tool',
+      options: {
+        base: { type: 'string', required: true, placeholder: 'ref' },
+        functions: { type: 'boolean', conflicts: ['duplicates'] },
+        duplicates: { type: 'boolean', default: false, negation: 'forbid' },
+        syncBase: { type: 'boolean', negation: 'only' },
+      },
+    });
+
+    expect(parse(command, ['--base=', '--functions']).args).toEqual({
+      base: '',
+      functions: true,
+      duplicates: false,
+      syncBase: true,
+    });
+    expect(parse(command, ['--base=', '--no-sync-base']).args.syncBase).toBe(false);
+    expect(usageError(command, []).message).toBe("required option '--base <ref>' not specified");
+    expect(usageError(command, ['--base=', '--duplicates', '--functions']).message).toBe(
+      "option '--functions' cannot be used with option '--duplicates'"
+    );
+    expect(usageError(command, ['--no-duplicates']).message).toBe("unknown option '--no-duplicates'");
+    expect(usageError(command, ['--sync-base']).message).toBe("unknown option '--sync-base'");
+  });
+
+  test('takes a detached boolean literal only when asked to', () => {
+    const detached = { ...tool, detachedBooleans: true };
+
+    expect(parse(detached, ['-d', 'false', '--verbose', 'x']).args).toEqual({
+      dryRun: false,
+      verbose: true,
+      files: ['x'],
+    });
+    expect(parse(tool, ['-d', 'false']).args).toEqual({ dryRun: true, files: ['false'] });
+  });
+});
+
+describe('positionals', () => {
+  const command = defineCommand({
+    name: 'kill',
+    positionals: {
+      pid: { type: 'number', required: true },
+      signal: { type: 'string', default: 'SIGTERM', choices: ['SIGTERM', 'SIGINT'], named: true },
+    },
+  });
+
+  test('assigns, converts, and also accepts them by name', () => {
+    expect(parse(command, ['12']).args).toEqual({ pid: 12, signal: 'SIGTERM' });
+    expect(parse(command, ['12', 'SIGINT']).args).toEqual({ pid: 12, signal: 'SIGINT' });
+    expect(parse(command, ['--signal', 'SIGINT', '12']).args).toEqual({ pid: 12, signal: 'SIGINT' });
+  });
+
+  test.each<[string[], string]>([
+    [[], "missing required argument 'pid'"],
+    [['x'], "argument 'pid' value 'x' is invalid. Expected a number."],
+    [['1', 'KILL'], "argument 'signal' value 'KILL' is invalid. Allowed choices are SIGTERM, SIGINT."],
+    [['1', 'SIGINT', 'x'], "too many arguments for 'kill'. Expected 2 arguments but got 3: 1, SIGINT, x."],
+  ])('rejects %p', (argv, message) => {
+    expect(usageError(command, argv).message).toBe(message);
+  });
+});
+
+describe('forwarding', () => {
+  const forward = defineCommand({
+    name: 'tool',
+    options: { debug: { type: 'boolean', alias: 'd' }, id: { type: 'string' } },
+    positionals: { args: { type: 'string', variadic: true } },
+  });
+
+  test('treats arguments after -- as positionals or leaves them separate', () => {
+    const argv = ['a', '--', '--debug', '--', '1.0'];
+
+    expect(parse(forward, argv)).toMatchObject({ args: { args: ['a', '--debug', '--', '1.0'] }, rest: [] });
+    expect(parse({ ...forward, doubleDash: 'separate' }, argv)).toMatchObject({
+      args: { args: ['a'] },
+      rest: ['--debug', '--', '1.0'],
+    });
+  });
+
+  test('keeps unknown options in place while taking the known ones', () => {
+    expect(
+      parse({ ...forward, unknownOptions: 'positional' }, [
+        'git',
+        '--name=x',
+        '-dl',
+        '--id',
+        '1',
+        '-n',
+        '5',
+        '--',
+        '-d',
+      ]).args
+    ).toEqual({ args: ['git', '--name=x', '-l', '-n', '5', '-d'], debug: true, id: '1' });
+  });
+
+  test('collects unknown options with their values apart from the positionals', () => {
+    const command = { ...forward, unknownOptions: 'separate' as const };
+
+    expect(
+      parse(command, ['--port', '80', 'a', '--name=x', 'b', '-d', '--no-open', 'c', '-n', '-5', '--last'])
+    ).toMatchObject({
+      args: { args: ['a', 'b', 'c'], debug: true },
+      unknown: ['--port', '80', '--name=x', '--no-open', '-n', '-5', '--last'],
+    });
+  });
+
+  test('rejects a repeated option that is allowed once', () => {
+    const command = {
+      name: 'cli',
+      options: { endpoint: { type: 'string', valueOptional: true, once: true } },
+    } as const;
+
+    expect(parse(command, ['--endpoint', 'x']).args).toEqual({ endpoint: 'x' });
+    for (const argv of [
+      ['--endpoint', 'x', '--endpoint'],
+      ['--endpoint', '--endpoint=x'],
+    ]) {
+      expect(() => parse(command, argv)).toThrow("option '--endpoint [string]' cannot be repeated");
+    }
+  });
+
+  test('requires a known command in a group with empty positionals', () => {
+    const group = { name: 'cli', positionals: {}, commands: [{ name: 'a', run: () => {} }] };
+
+    expect(() => parse(group, ['b'])).toThrow("unknown command 'b'");
+    expect(() => parse(group, [])).toThrow("missing command for 'cli'");
+  });
+
+  test('leaves no trailing spaces on the blank lines of a description', () => {
+    const command = { name: 'cli', options: { a: { type: 'string', description: 'First.\n\nSecond.' } } } as const;
+
+    expect(() => parse(command, ['--help'])).toThrow(/First\.\n\n {2,}Second\./);
+  });
+
+  test('stops at the first positional when options come first', () => {
+    const command = { ...forward, optionsFirst: true };
+
+    expect(parse(command, ['-d', 'say', '--id', '--', '--help']).args).toEqual({
+      debug: true,
+      args: ['say', '--id', '--', '--help'],
+    });
+    expect(parse(command, ['--', '- fix', '--', 'x']).args).toEqual({ args: ['- fix', '--', 'x'] });
+  });
+});
+
+describe('commands', () => {
+  const rank = defineCommand({
+    name: 'rank',
+    options: { top: { type: 'number' } },
+    positionals: { target: { type: 'string', default: '.' } },
+  });
+  const database = defineCommand({
+    name: 'database',
+    aliases: ['db'],
+    doubleDash: 'separate',
+    unknownOptions: 'positional',
+    positionals: { args: { type: 'string', variadic: true, required: true } },
+    commands: [{ name: 'migrate', positionals: { args: { type: 'string', variadic: true } } }],
+  });
+  const root = defineCommand({
+    name: 'tool',
+    version: '1.2.3',
+    versionAlias: 'V',
+    options: { workingDir: { type: 'string', alias: 'w', default: '.' } },
+    defaultCommand: 'rank',
+    commands: [rank, database, { name: 'group', commands: [{ name: 'leaf' }] }],
+  });
+
+  test.each<[string[], string[], Record<string, unknown>, string[]?]>([
+    [[], ['rank'], { target: '.' }],
+    [['src', '--top', '3'], ['rank'], { target: 'src', top: 3 }],
+    [['--top', '3', 'src'], ['rank'], { target: 'src', top: 3 }],
+    [['--', 'database'], ['rank'], { target: 'database' }],
+    [['-w', 'x', 'rank', 'src'], ['rank'], { target: 'src', workingDir: 'x' }],
+    [['rank', 'src', '-w', 'x'], ['rank'], { target: 'src', workingDir: 'x' }],
+    [['db', 'migrate', '--name', 'init', '--', 'x'], ['database', 'migrate'], { args: ['--name', 'init'] }, ['x']],
+    [['db', 'push', 'migrate'], ['database'], { args: ['push', 'migrate'] }],
+    [['group', 'leaf'], ['group', 'leaf'], {}],
+  ])('selects the command of %p', (argv, path, args, rest = []) => {
+    expect(parse(root, argv)).toMatchObject({ path, args: { workingDir: '.', ...args }, rest });
+  });
+
+  test.each<[string[], string]>([
+    [['group'], "missing command for 'group'"],
+    [['group', 'x', '--y'], "unknown command 'x'"],
+    [['group', 'leaf', 'x'], "too many arguments for 'leaf'. Expected 0 arguments but got 1: x."],
+    [['db'], "missing required argument 'args'"],
+  ])('rejects %p', (argv, message) => {
+    expect(usageError(root, argv).message).toBe(message);
+  });
+
+  test('lets a command redefine an inherited option', () => {
+    const command = defineCommand({
+      name: 'tool',
+      options: { height: { type: 'number', alias: 'h' }, level: { type: 'string', alias: 'l' } },
+      commands: [{ name: 'child', options: { level: { type: 'number' } } }],
+    });
+
+    expect(parse(command, ['child', '--level', '2', '-h', '5'])).toMatchObject({ args: { level: 2, height: 5 } });
+    expect(usageError(command, ['child', '-l', '2']).message).toBe("unknown option '-l'");
+  });
+
+  test('requests the help and the version even when other arguments are wrong', () => {
+    expect(request(root, ['group', '--nope', '--help'])).toMatch(/^Usage: tool group/u);
+    expect(request(root, ['--nope', '-h'])).toContain('rank');
+    expect(request(root, ['db', '-V'])).toBe('1.2.3\n');
+    expect(usageError(rank, ['--version']).message).toBe("unknown option '--version'");
+  });
+
+  test('lets the closest hook change a usage error', () => {
+    const command = {
+      ...root,
+      commands: [
+        {
+          name: 'check',
+          onUsageError(error: UsageError) {
+            error.exitCode = 2;
+          },
+          commands: [{ name: 'leaf' }],
+        },
+      ],
+      defaultCommand: undefined,
+    };
+
+    expect(usageError(command, ['check', 'leaf', '--x'])).toMatchObject({
+      exitCode: 2,
+      footer: "Run 'tool check leaf --help' for usage.",
+    });
+    expect(usageError(command, ['--x']).exitCode).toBe(1);
+  });
+});
+
+describe('untrusted arguments', () => {
+  test.each(['__proto__', 'constructor', 'prototype', 'toString', 'hasOwnProperty'])('cannot reach %s', (name) => {
+    for (const argv of [[`--${name}`, 'x'], [`--${name}=x`], [`--${name}.polluted=x`], [`--no-${name}`]]) {
+      expect(usageError(tool, argv).message).toStartWith('unknown option');
+      const { args } = parse({ ...tool, unknownOptions: 'positional' }, argv);
+      expect(Object.keys(args)).toEqual(['files']);
+      expect(Object.getPrototypeOf(args)).toBe(Object.prototype);
+    }
+    expect(usageError({ name: 'tool', commands: [{ name: 'x' }] }, [name]).message).toBe(`unknown command '${name}'`);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  test('takes time linear in the length of the arguments', () => {
+    const long = '9'.repeat(500_000);
+    for (const argv of [[`-${long}x`], [`--${'-'.repeat(500_000)}`], [`-${'d'.repeat(500_000)}`], ['-r', `${long}x`]]) {
+      const start = performance.now();
+      try {
+        parse(tool, argv);
+      } catch (error) {
+        expect(error).toBeInstanceOf(UsageError);
+      }
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
+});
+
+test.each<[string, Command]>([
+  [
+    'two options with one spelling',
+    { name: 'x', options: { a: { type: 'boolean' }, b: { type: 'boolean', alias: 'a' } } },
+  ],
+  ['an option and its negation', { name: 'x', options: { cache: { type: 'boolean' }, noCache: { type: 'boolean' } } }],
+  [
+    'an option and a positional with one key',
+    { name: 'x', options: { a: { type: 'boolean' } }, positionals: { a: { type: 'string' } } },
+  ],
+  ['a kebab-case key', { name: 'x', options: { 'dry-run': { type: 'boolean' } } }],
+  [
+    'a positional after a variadic one',
+    { name: 'x', positionals: { a: { type: 'string', variadic: true }, b: { type: 'string' } } },
+  ],
+  [
+    'a required positional after an optional one',
+    { name: 'x', positionals: { a: { type: 'string' }, b: { type: 'string', required: true } } },
+  ],
+  ['a missing default command', { name: 'x', commands: [], defaultCommand: 'a' }],
+])('reports a definition with %s', (_, command) => {
+  expect(() => parse(command, [])).toThrow("Command 'x'");
+});
+
+function usageError(command: Command, argv: string[]): UsageError {
+  try {
+    parse(command, argv);
+  } catch (error) {
+    if (error instanceof UsageError) return error;
+    throw error;
+  }
+  throw new Error('No usage error was thrown.');
+}
+
+function request(command: Command, argv: string[]): string {
+  try {
+    parse(command, argv);
+  } catch (error) {
+    if (error instanceof CliExit && error.exitCode === 0) return error.message;
+    throw error;
+  }
+  throw new Error('Nothing was requested.');
+}
