@@ -405,6 +405,19 @@ describe('commands', () => {
     expect(usageError(command, ['child', '-l', '2']).message).toBe("unknown option '-l'");
   });
 
+  test('lets a command take the named positional of its parent', () => {
+    const positionals = { file: { type: 'string', named: true } } as const;
+    const command: Command = { name: 'tool', positionals, commands: [{ name: 'check', positionals }] };
+
+    for (const argv of [
+      ['check', 'a'],
+      ['check', '--file', 'a'],
+      ['--file', 'a', 'check'],
+    ]) {
+      expect(parse(command, argv)).toMatchObject({ path: ['check'], args: { file: 'a' } });
+    }
+  });
+
   test('requests the help and the version even when other arguments are wrong', () => {
     expect(request(root, ['group', '--nope', '--help'])).toMatch(/^Usage: tool group/u);
     expect(request(root, ['--nope', '-h'])).toContain('rank');
