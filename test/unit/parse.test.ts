@@ -373,6 +373,9 @@ describe('commands', () => {
     expect(request(command, ['-v', '--help=false'])).toBe('1.2.3\n');
     expect(request(command, ['-ha'])).toMatch(/^Usage: cli/u);
     expect(request(root, ['--help=false', 'group', '--help'])).toMatch(/^Usage: tool group/u);
+    expect(usageError({ name: 'cli', options: { file: { type: 'string', alias: 'f' } } }, ['-hfalse']).message).toBe(
+      "option '-h' does not take the value 'false'"
+    );
     expect(usageError({ name: 'cli' }, ['--version=1']).message).toBe("unknown option '--version'");
     expect(parse({ name: 'cli', options: { help: { type: 'boolean' } } }, ['--help=false']).args).toEqual({
       help: false,

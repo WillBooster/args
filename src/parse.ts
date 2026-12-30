@@ -169,14 +169,12 @@ class Parser {
     return 1;
   }
 
-  /** Whether the text consists of letters of options, of which the last can take the rest as its value. */
+  /** Whether every letter of the text is an option that takes no value. */
   private isCluster(text: string): boolean {
-    for (const letter of text) {
-      const flag = this.scope.flags.get(`-${letter}`);
-      if (flag && flag.option.type !== 'boolean') return true;
-      if (!flag && !this.builtInRequest(`-${letter}`)) return false;
-    }
-    return true;
+    return [...text].every(
+      (letter) =>
+        this.scope.flags.get(`-${letter}`)?.option.type === 'boolean' || this.builtInRequest(`-${letter}`) !== undefined
+    );
   }
 
   /**
