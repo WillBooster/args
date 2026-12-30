@@ -142,10 +142,10 @@ class Parser {
   private takeLongOption(token: string, argv: readonly string[], index: number): number {
     const equals = token.indexOf('=');
     const name = equals === -1 ? token : token.slice(0, equals);
-    const assigned = equals === -1 ? undefined : token.slice(equals + 1);
-    const flag = this.findFlag(name, assigned);
-    if (flag) return this.takeOption(flag, assigned, argv, index);
-    return this.takeUnknownOption(name, token, assigned, argv, index);
+    const inline = equals === -1 ? undefined : token.slice(equals + 1);
+    const flag = this.findFlag(name, inline);
+    if (flag) return this.takeOption(flag, inline, argv, index);
+    return this.takeUnknownOption(name, token, inline, argv, index);
   }
 
   private takeCluster(token: string, argv: readonly string[], index: number): number {
@@ -153,13 +153,13 @@ class Parser {
       const letter = String.fromCodePoint(token.codePointAt(position)!);
       const name = `-${letter}`;
       const following = token.slice(position + letter.length);
-      const assigned = following.startsWith('=') ? following.slice(1) : undefined;
-      const flag = this.findFlag(name, assigned);
+      const inline = following === '' ? undefined : following.replace(/^=/u, '');
+      const flag = this.findFlag(name, this.startsWithLetterOption(following) ? undefined : inline);
       if (!flag) {
-        return this.takeUnknownOption(name, `-${token.slice(position)}`, assigned, argv, index);
+        return this.takeUnknownOption(name, `-${token.slice(position)}`, inline, argv, index);
       }
-      if (flag.option.type !== 'boolean' || following === '' || assigned !== undefined) {
-        return this.takeOption(flag, assigned ?? (following || undefined), argv, index);
+      if (flag.option.type !== 'boolean' || following === '' || following.startsWith('=')) {
+        return this.takeOption(flag, inline, argv, index);
       }
       this.values.set(flag.key, true);
       position += letter.length;
@@ -167,20 +167,25 @@ class Parser {
     return 1;
   }
 
+  private startsWithLetterOption(text: string): boolean {
+    const name = `-${String.fromCodePoint(text.codePointAt(0) ?? 0)}`;
+    return this.scope.flags.has(name) || this.builtInRequest(name) !== undefined;
+  }
+
   /**
    * Finds the option, or records the request when the name is that of a built-in option. A built-in option takes no
    * value, so with one it is an unknown option, which can belong to a command that this one wraps.
    */
-  private findFlag(name: string, assigned: string | undefined): Flag | undefined {
+  private findFlag(name: string, inline: string | undefined): Flag | undefined {
     const flag = this.scope.flags.get(name);
     if (flag) return flag;
 
-    const request = assigned === undefined ? this.builtInRequest(name) : undefined;
+    const request = this.builtInRequest(name);
     if (request) {
-      this.request = request === 'help' ? 'help' : (this.request ?? 'version');
+      if (inline === undefined) this.request = request === 'help' ? 'help' : (this.request ?? 'version');
       return undefined;
     }
-    return !this.request && this.enterDefaultCommand() ? this.findFlag(name, assigned) : undefined;
+    return !this.request && this.enterDefaultCommand() ? this.findFlag(name, inline) : undefined;
   }
 
   private builtInRequest(name: string): 'help' | 'version' | undefined {
@@ -193,7 +198,7 @@ class Parser {
   private takeUnknownOption(
     name: string,
     token: string,
-    assigned: string | undefined,
+    inline: string | undefined,
     argv: readonly string[],
     index: number
   ): number {
@@ -210,8 +215,8 @@ class Parser {
       return taken.length;
     }
     if (handling === 'positional') this.words.push(token);
-    else if (assigned !== undefined && this.builtInRequest(name)) {
-      this.fail(`option '${name}' does not take the value ${quote(assigned)}`);
+    else if (inline !== undefined && this.builtInRequest(name)) {
+      this.fail(`option '${name}' does not take the value ${quote(inline)}`);
     } else this.fail(`unknown option ${quote(name)}`);
     return 1;
   }

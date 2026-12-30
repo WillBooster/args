@@ -361,6 +361,8 @@ describe('commands', () => {
       ['-h=junk', '-h', 'junk'],
       ['-ah=false', '-h', 'false'],
       ['-v=1', '-v', '1'],
+      ['-v1', '-v', '1'],
+      ['-ahfalse', '-h', 'false'],
     ] as const) {
       expect(usageError(command, [token])).toMatchObject({
         exitCode: 1,
@@ -369,6 +371,8 @@ describe('commands', () => {
     }
     expect(request(command, ['--help=false', '--help'])).toMatch(/^Usage: cli/u);
     expect(request(command, ['-v', '--help=false'])).toBe('1.2.3\n');
+    expect(request(command, ['-ha'])).toMatch(/^Usage: cli/u);
+    expect(request(root, ['--help=false', 'group', '--help'])).toMatch(/^Usage: tool group/u);
     expect(usageError({ name: 'cli' }, ['--version=1']).message).toBe("unknown option '--version'");
     expect(parse({ name: 'cli', options: { help: { type: 'boolean' } } }, ['--help=false']).args).toEqual({
       help: false,
