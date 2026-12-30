@@ -30,14 +30,10 @@ export interface Selection extends Context {
  * @throws {UsageError} when the arguments are wrong.
  * @throws {CliExit} with exit code 0 and the text to print as its message, when the help or the version is requested.
  */
-export function parse<const O extends Options, const P extends Positionals>(
-  command: Command<O, P> & { commands: readonly Command[] },
+export function parse<const C, const O extends Options, const P extends Positionals>(
+  command: C & Command<O, P>,
   argv: readonly string[]
-): ParseResult<Command<O, P> & { commands: readonly Command[] }>;
-export function parse<const O extends Options, const P extends Positionals>(
-  command: Command<O, P> & { commands?: undefined },
-  argv: readonly string[]
-): ParseResult<Command<O, P> & { commands?: undefined }>;
+): ParseResult<C extends Command ? C : never>;
 export function parse<const C extends Command>(command: C, argv: readonly string[]): ParseResult<C>;
 export function parse(command: Command, argv: readonly string[]): ParseResult {
   const { scope, ...result } = select(command, argv);

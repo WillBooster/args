@@ -1,6 +1,15 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 
-import { type Args, type ArgsOf, defineCommand, parse, parseOrExit, runCli } from '../../src/index.js';
+import {
+  type Args,
+  type ArgsOf,
+  type Command,
+  defineCommand,
+  parse,
+  parseOrExit,
+  type ParseResult,
+  runCli,
+} from '../../src/index.js';
 
 test('infers the arguments from the definitions', () => {
   const command = defineCommand({
@@ -139,7 +148,7 @@ test('infers the arguments of the root command beside subcommands written direct
   expect(args).toEqual({});
 });
 
-test('accepts a choice between commands and explicit type arguments', async () => {
+test('accepts commands whose type is a choice, generic, or given explicitly', async () => {
   const build = defineCommand({ name: 'build', options: { out: { type: 'string', default: 'dist' } } });
   const serve = defineCommand({ name: 'serve', options: { port: { type: 'number', default: 80 } } });
   const chosen = [build, serve][process.argv.length > 0 ? 0 : 1]!;
@@ -147,6 +156,7 @@ test('accepts a choice between commands and explicit type arguments', async () =
   expectTypeOf(parse(chosen, []).args).toEqualTypeOf<{ out: string } | { port: number }>();
   expectTypeOf(parseOrExit(chosen, [])).toEqualTypeOf<{ out: string } | { port: number }>();
   await runCli(chosen, []);
+  expectTypeOf(wrap(build)[1]).toEqualTypeOf<{ out: string }>();
   expectTypeOf(parse<typeof build>(build, []).args).toEqualTypeOf<{ out: string }>();
   expect(parseOrExit<typeof build>(build, [])).toEqual({ out: 'dist' });
 });
@@ -194,3 +204,7 @@ test('rejects wrong definitions', () => {
   });
   expect(command.name).toBe('tool');
 });
+
+function wrap<C extends Command & { commands?: undefined }>(command: C): [ParseResult<C>, ArgsOf<C>] {
+  return [parse(command, []), parseOrExit(command, [])];
+}
