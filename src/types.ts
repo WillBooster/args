@@ -26,7 +26,7 @@ interface Secrecy {
    * Keeps the value, the default, the choices, and the message that `parse` throws out of the help and the error
    * messages. No error message then quotes the command line, in this command, its subcommands, and its parents, because
    * the value can end up anywhere on a malformed one. There, `parse` of another option must throw a `UsageError` for its
-   * message to be shown, and what `check` throws must not contain a value.
+   * message to be shown. Neither that message nor what `check` throws may contain a value.
    */
   secret?: boolean;
 }
