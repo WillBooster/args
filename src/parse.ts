@@ -261,8 +261,10 @@ class Parser {
     const detached =
       inline === undefined && !negated && isBooleanLiteral(following) && inherited(this.scope, 'detachedBooleans');
     const literal = detached ? following : inline;
+    const canBeFalse = !('negation' in option && option.negation === 'forbid');
     if (literal === undefined) this.values.set(key, !negated);
-    else if (!negated && isBooleanLiteral(literal)) this.values.set(key, literal === 'true');
+    else if (!negated && (literal === 'true' || (literal === 'false' && canBeFalse)))
+      this.values.set(key, literal === 'true');
     else this.failForValue(flagLabel(key, option), literal);
     return detached ? 2 : 1;
   }

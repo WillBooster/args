@@ -72,10 +72,12 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `conflicts`      | Keys of options that cannot be given together with this one                                                          |
 | `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
 | `allowDashValue` | Accepts a value that starts with a dash                                                                              |
-| `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it               |
+| `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` neither it nor `false`, `'only'` only it         |
 | `hidden`         | Leaves the option out of the help                                                                                    |
 | `placeholder`    | Name of the value in the help and in error messages                                                                  |
 | `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages. See below  |
+
+Set `negation: 'forbid'` for a safety flag such as `--dry-run`, also in a subcommand that defines it again, so that no argument appended to a script that contains it can turn it off.
 
 A secret value can end up anywhere on a malformed command line, for example as the value of another option. When the selected command, one of its parents, or a subcommand below it declares a `secret`, no error message of this package therefore quotes the command line:
 
@@ -118,7 +120,7 @@ Positionals are filled in the order of their keys. They accept `type`, `required
 | `doubleDash`              | `'separate'` puts the arguments after `--` in `context.rest`. By default they are positionals                                                                                                                                  |
 | `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown`. The built-in help and version options with a value, as in `--help=x`, count as unknown |
 | `optionsFirst`            | Treats everything from the first positional on as positionals                                                                                                                                                                  |
-| `detachedBooleans`        | Accepts `--flag true` and `--flag false`                                                                                                                                                                                       |
+| `detachedBooleans`        | Accepts `--flag true` and, unless its negation is forbidden, `--flag false`                                                                                                                                                    |
 | `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive                                                                                                      |
 | `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                                                                                                                  |
 | `epilogue`                | Text at the end of the help                                                                                                                                                                                                    |
@@ -174,7 +176,7 @@ What changes for the users of the command:
 What changes for the users of the command:
 
 - An option does not take a value that starts with a dash, except a negative number, unless `allowDashValue` is set.
-- Booleans also accept `--no-x`, `--x=true`, and `--x=false`. Set `negation: 'forbid'` to reject `--no-x`.
+- Booleans also accept `--no-x`, `--x=true`, and `--x=false`. Set `negation: 'forbid'` to reject `--no-x` and `--x=false`.
 - `--outDir` is accepted as well as `--out-dir`.
 - Words after `--` never select a command.
 - Every usage error starts with `error: `, including one thrown by a command.
