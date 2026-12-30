@@ -79,18 +79,66 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 }
 
 function renderParsingRules(scope: Scope): string {
-  const unknown = inherited(scope, 'unknownOptions');
   const optionsFirst = Boolean(scope.command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
   const rules = [
-    inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} forwards remaining args`,
+    doubleDashRule(scope, beforePositional),
     optionsFirst && 'everything from the first positional on is literal, including options and --',
-    unknown === 'positional' && 'unknown options kept as positionals',
-    unknown === 'separate' &&
-      `unknown options${beforePositional} forwarded (consuming a following word as value unless = or --no-)`,
+    unknownOptionsRule(scope, beforePositional),
     inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
+}
+
+function doubleDashRule(scope: Scope, beforePositional: string): string | false {
+  const rootSeparate = inherited(scope, 'doubleDash') === 'separate';
+  const defaultChild = defaultSubcommand(scope.command);
+  if (!defaultChild) return rootSeparate && `--${beforePositional} forwards remaining args`;
+
+  const defaultSeparate = (defaultChild.doubleDash ?? inherited(scope, 'doubleDash')) === 'separate';
+  const defaultBefore = defaultChild.optionsFirst ? ' before the first positional' : beforePositional;
+  if (defaultSeparate === rootSeparate) return defaultSeparate && `--${defaultBefore} forwards remaining args`;
+  if (defaultSeparate) {
+    return `--${defaultBefore} forwards remaining args for default command '${defaultChild.name}'`;
+  }
+  const otherSeparate = (scope.command.commands ?? []).some(
+    (child) => child !== defaultChild && (child.doubleDash ?? 'separate') === 'separate'
+  );
+  return otherSeparate && `-- forwards remaining args for subcommands except default '${defaultChild.name}'`;
+}
+
+function unknownOptionsRule(scope: Scope, beforePositional: string): string | false {
+  const rootUnknown = inherited(scope, 'unknownOptions');
+  const defaultChild = defaultSubcommand(scope.command);
+  if (!defaultChild) return describeUnknownOptions(rootUnknown, beforePositional);
+
+  const defaultUnknown = defaultChild.unknownOptions ?? rootUnknown;
+  const defaultBefore = defaultChild.optionsFirst ? ' before the first positional' : beforePositional;
+  if (defaultUnknown === rootUnknown) return describeUnknownOptions(defaultUnknown, defaultBefore);
+
+  const otherInherits = (scope.command.commands ?? []).some(
+    (child) => child !== defaultChild && (child.unknownOptions ?? rootUnknown) === rootUnknown
+  );
+  const parts = [
+    describeUnknownOptions(defaultUnknown, defaultBefore, ` for default command '${defaultChild.name}'`),
+    otherInherits &&
+      describeUnknownOptions(rootUnknown, beforePositional, ` for subcommands except default '${defaultChild.name}'`),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join('; ') : false;
+}
+
+function describeUnknownOptions(mode: Command['unknownOptions'], before: string, target = ''): string | false {
+  if (mode === 'positional') return `unknown options kept as positionals${target}`;
+  if (mode === 'separate') {
+    return `unknown options${before} forwarded${target} (consuming a following word as value unless = or --no-)`;
+  }
+  return false;
+}
+
+function defaultSubcommand(command: Command): Command | undefined {
+  return command.defaultCommand === undefined
+    ? undefined
+    : command.commands?.find(({ name }) => name === command.defaultCommand);
 }
 
 function describe(definition: Option | Positional, compactScope?: Scope): string {
