@@ -1,5 +1,4 @@
 import { writeSync } from 'node:fs';
-import { types } from 'node:util';
 
 import { CliExit, UsageError } from './errors.js';
 import { reportable, select, type Selection } from './parse.js';
@@ -43,15 +42,15 @@ export function parseOrExit<const C extends Command & { commands?: undefined }>(
 }
 
 function runSynchronousCheck(command: Command, { args, scope, ...context }: Selection): void {
-  let result: unknown;
+  let result: void | PromiseLike<void>;
   try {
     result = command.check?.(args, context);
   } catch (error) {
     throw reportable(scope, toUsageError(error));
   }
-  if (types.isPromise(result)) {
+  if (typeof result?.then === 'function') {
     // A rejection that nobody handles would end the process even when the caller catches the error below.
-    result.catch(() => {});
+    Promise.resolve(result).catch(() => {});
     throw new TypeError(`Command '${command.name}' has an asynchronous 'check', which only 'runCli' can await.`);
   }
 }
