@@ -1,8 +1,8 @@
 import { writeSync } from 'node:fs';
 
 import { CliExit, UsageError } from './errors.js';
-import { parse, type ParseResult, reportable, select, type Selection } from './parse.js';
-import type { ArgsOf, Command, Context } from './types.js';
+import { reportable, select, type Selection } from './parse.js';
+import type { ArgsOf, Command } from './types.js';
 
 /**
  * Parses the arguments and runs the selected command. Ends the process after printing the help, the version, or a
@@ -12,7 +12,11 @@ export async function runCli(command: Command, argv: readonly string[] = process
   const { args, scope, ...context } = exitOnRequest(() => select(command, argv));
   try {
     for (const command of scope.path) await command.before?.(args, context);
-    await runCheck(scope.command, args, context);
+    try {
+      await scope.command.check?.(args, context);
+    } catch (error) {
+      throw toUsageError(error);
+    }
     await scope.command.run?.(args, context);
   } catch (error) {
     exitOnRequest(() => {
@@ -21,20 +25,38 @@ export async function runCli(command: Command, argv: readonly string[] = process
   }
 }
 
-/** Parses the arguments of a command without subcommands, ending the process in the same cases as `runCli`. */
+/**
+ * Parses the arguments of a command without subcommands, ending the process in the same cases as `runCli`. Calls
+ * `check`, which must be synchronous, but neither `before` nor `run`.
+ */
 export function parseOrExit<const C extends Command & { commands?: undefined }>(
   command: C,
   argv: readonly string[] = process.argv.slice(2)
 ): ArgsOf<C> {
-  return exitOnRequest(() => (parse(command, argv) as ParseResult & { args: ArgsOf<C> }).args);
+  const { args } = exitOnRequest(() => {
+    const selection = select(command, argv);
+    runSynchronousCheck(command, selection);
+    return selection;
+  });
+  return args as ArgsOf<C>;
 }
 
-async function runCheck(command: Command, args: Selection['args'], context: Context): Promise<void> {
+function runSynchronousCheck(command: Command, { args, scope, ...context }: Selection): void {
+  let result: void | PromiseLike<void>;
   try {
-    await command.check?.(args, context);
+    result = command.check?.(args, context);
   } catch (error) {
-    throw error instanceof CliExit ? error : new UsageError(error instanceof Error ? error.message : String(error));
+    throw reportable(scope, toUsageError(error));
   }
+  if (typeof result?.then === 'function') {
+    // A rejection that nobody handles would end the process even when the caller catches the error below.
+    Promise.resolve(result).catch(() => {});
+    throw new TypeError(`Command '${command.name}' has an asynchronous 'check', which only 'runCli' can await.`);
+  }
+}
+
+function toUsageError(error: unknown): CliExit {
+  return error instanceof CliExit ? error : new UsageError(error instanceof Error ? error.message : String(error));
 }
 
 function exitOnRequest<T>(action: () => T): T {

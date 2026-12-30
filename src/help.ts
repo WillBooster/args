@@ -57,16 +57,19 @@ export function flagLabel(key: string, option: Option): string {
   const flags = names.map((name) => (name.length === 1 ? `-${name}` : `--${negated ? 'no-' : ''}${name}`)).join(', ');
   if (option.type === 'boolean') return flags;
 
-  const value = `${option.placeholder ?? option.type}${option.multiple === 'greedy' ? '...' : ''}`;
+  const name = option.placeholder ?? option.type;
+  if (option.valueOptional === 'inline') return `${flags}[=<${name}>]`;
+  const value = `${name}${option.multiple === 'greedy' ? '...' : ''}`;
   return option.valueOptional ? `${flags} [${value}]` : `${flags} <${value}>`;
 }
 
 function describe(definition: Option | Positional): string {
+  const secret = 'secret' in definition && definition.secret;
   const notes = [
     definition.required && 'required',
     'multiple' in definition && definition.multiple === true && 'repeatable',
-    'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
-    definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
+    !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
+    !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
   ].filter(Boolean);
   return [definition.description, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
 }

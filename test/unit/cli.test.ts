@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { runCli, UsageError } from '../../src/index.js';
+import { parseOrExit, runCli, UsageError } from '../../src/index.js';
 
 let outDir: string;
 
@@ -106,4 +106,25 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     ]);
     return { exitCode, stderr, stdout };
   }
+});
+
+test('parseOrExit reports what check rejects', () => {
+  const command = {
+    name: 'tool',
+    options: { all: { type: 'boolean' }, only: { type: 'string' } },
+    check: ({ all, only }: { all?: boolean; only?: string }) => {
+      if (all && only) throw new Error('Choose one of --all and --only.');
+    },
+    onUsageError: ({ message, footer }: UsageError) => {
+      throw new TypeError(`${message} ${footer}`);
+    },
+  } as const;
+
+  expect(parseOrExit(command, ['--all'])).toEqual({ all: true });
+  expect(() => parseOrExit(command, ['--all', '--only', 'x'])).toThrow(
+    new TypeError("Choose one of --all and --only. Run 'tool --help' for usage.")
+  );
+  expect(() => parseOrExit({ name: 'tool', check: () => Promise.reject(new Error('late')) }, [])).toThrow(
+    "Command 'tool' has an asynchronous 'check', which only 'runCli' can await."
+  );
 });
