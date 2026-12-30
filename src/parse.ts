@@ -1,4 +1,4 @@
-import { CliExit, UsageError } from './errors.js';
+import { CliExit, messageOf, UsageError } from './errors.js';
 import { flagLabel, renderHelp } from './help.js';
 import {
   createScope,
@@ -10,7 +10,7 @@ import {
   isRunnable,
   type Scope,
 } from './scope.js';
-import type { ArgsOf, Command, Context, Option, Positional } from './types.js';
+import type { ArgsOf, Command, Context, Option, Options, Positional, Positionals } from './types.js';
 
 export interface ParseResult<C extends Command = Command> extends Context {
   /** The selected command. */
@@ -30,9 +30,13 @@ export interface Selection extends Context {
  * @throws {UsageError} when the arguments are wrong.
  * @throws {CliExit} with exit code 0 and the text to print as its message, when the help or the version is requested.
  */
-export function parse<const C extends Command>(command: C, argv: readonly string[]): ParseResult<C> {
-  const { scope, ...result } = select(command, argv);
-  return { ...result, command: scope.command } as ParseResult<C>;
+export function parse<
+  const O extends Options,
+  const P extends Positionals,
+  const S extends readonly Command[] | undefined = undefined,
+>(command: Command<O, P> & { commands?: S }, argv: readonly string[]): ParseResult<Command<O, P> & { commands: S }> {
+  const { scope, ...result } = select(command as Command, argv);
+  return { ...result, command: scope.command } as unknown as ParseResult<Command<O, P> & { commands: S }>;
 }
 
 export function select(command: Command, argv: readonly string[]): Selection {
@@ -305,7 +309,7 @@ class Parser {
     try {
       return definition.parse(value, previous);
     } catch (error) {
-      invalid(error instanceof Error ? error.message : String(error));
+      invalid(messageOf(error));
       return undefined;
     }
   }

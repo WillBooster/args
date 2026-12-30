@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 
-import { type Args, type ArgsOf, defineCommand, parse, parseOrExit } from '../../src/index.js';
+import { type Args, type ArgsOf, defineCommand, parse, parseOrExit, runCli } from '../../src/index.js';
 
 test('infers the arguments from the definitions', () => {
   const command = defineCommand({
@@ -50,6 +50,69 @@ test('infers the arguments from the definitions', () => {
   expectTypeOf(parse(command, ['--out-dir', 'dist']).args).toEqualTypeOf<Expected>();
   expectTypeOf(() => parseOrExit(command)).returns.toEqualTypeOf<Expected>();
   expect(parse(command, ['--out-dir', 'dist']).args.outDir).toBe('dist');
+});
+
+test('infers the arguments of functions written directly in a call', async () => {
+  interface Expected {
+    all?: boolean;
+    retry: number;
+    file: string;
+  }
+  const parsed = parse(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expectTypeOf(parsed.args).toEqualTypeOf<Expected>();
+  const args = parseOrExit(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expectTypeOf(args).toEqualTypeOf<Expected>();
+  await runCli(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' }, retry: { type: 'number', default: 3 } },
+      positionals: { file: { type: 'string', required: true } },
+      commands: [defineCommand({ name: 'sub', options: { force: { type: 'boolean' } } })],
+      before(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+      run(args) {
+        expectTypeOf(args).toEqualTypeOf<Expected>();
+      },
+    },
+    ['a.txt']
+  );
+  expect(parsed.args).toEqual(args);
 });
 
 test('shares options between commands', () => {

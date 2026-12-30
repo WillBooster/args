@@ -1,15 +1,18 @@
 import { writeSync } from 'node:fs';
 
-import { CliExit, UsageError } from './errors.js';
+import { CliExit, messageOf, UsageError } from './errors.js';
 import { reportable, select, type Selection } from './parse.js';
-import type { ArgsOf, Command } from './types.js';
+import type { Args, Command, Options, Positionals } from './types.js';
 
 /**
  * Parses the arguments and runs the selected command. Ends the process after printing the help, the version, or a
  * usage error. Rejects with whatever else a command throws.
  */
-export async function runCli(command: Command, argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const { args, scope, ...context } = exitOnRequest(() => select(command, argv));
+export async function runCli<const O extends Options, const P extends Positionals>(
+  command: Command<O, P>,
+  argv: readonly string[] = process.argv.slice(2)
+): Promise<void> {
+  const { args, scope, ...context } = exitOnRequest(() => select(command as Command, argv));
   try {
     for (const command of scope.path) await command.before?.(args, context);
     try {
@@ -29,16 +32,16 @@ export async function runCli(command: Command, argv: readonly string[] = process
  * Parses the arguments of a command without subcommands, ending the process in the same cases as `runCli`. Calls
  * `check`, which must be synchronous, but neither `before` nor `run`.
  */
-export function parseOrExit<const C extends Command & { commands?: undefined }>(
-  command: C,
+export function parseOrExit<const O extends Options, const P extends Positionals>(
+  command: Command<O, P> & { commands?: undefined },
   argv: readonly string[] = process.argv.slice(2)
-): ArgsOf<C> {
+): Args<O, P> {
   const { args } = exitOnRequest(() => {
-    const selection = select(command, argv);
-    runSynchronousCheck(command, selection);
+    const selection = select(command as Command, argv);
+    runSynchronousCheck(command as Command, selection);
     return selection;
   });
-  return args as ArgsOf<C>;
+  return args as Args<O, P>;
 }
 
 function runSynchronousCheck(command: Command, { args, scope, ...context }: Selection): void {
@@ -56,7 +59,7 @@ function runSynchronousCheck(command: Command, { args, scope, ...context }: Sele
 }
 
 function toUsageError(error: unknown): CliExit {
-  return error instanceof CliExit ? error : new UsageError(error instanceof Error ? error.message : String(error));
+  return error instanceof CliExit ? error : new UsageError(messageOf(error));
 }
 
 function exitOnRequest<T>(action: () => T): T {
