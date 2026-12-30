@@ -106,27 +106,45 @@ function runnableParsingRules(scope: Scope): (string | false)[] {
 function defaultParsingRules(scope: Scope, defaultChain: readonly Command[]): (string | false)[] {
   const first = defaultChain[0]!;
   const leaf = defaultChain.at(-1)!;
-  const hasSiblings = (scope.command.commands?.length ?? 0) > 1;
+  const hasSiblings =
+    (scope.command.commands?.length ?? 0) > 1 || defaultChain.some((cmd) => (cmd.commands?.length ?? 0) > 1);
+  const rootUnknown = inherited(scope, 'unknownOptions');
   const defaultDoubleDash = first.doubleDash ?? inherited(scope, 'doubleDash');
   const defaultUnknown =
-    defaultChain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ??
-    inherited(scope, 'unknownOptions');
+    defaultChain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ?? rootUnknown;
   const firstBefore = first.optionsFirst ? ' before the first positional' : '';
   const leafBefore = leaf.optionsFirst ? ' before the first positional' : '';
   const firstTarget = hasSiblings ? ` for default command '${first.name}'` : '';
   const leafTarget = hasSiblings ? ` for default command '${defaultChain.map(({ name }) => name).join(' ')}'` : '';
+  const builtInNote =
+    defaultUnknown !== rootUnknown ? builtInUnknownNote(rootUnknown, inherited(scope, 'version') !== undefined) : '';
   return [
     defaultDoubleDash === 'separate' && `--${firstBefore} forwards remaining args${firstTarget}`,
     Boolean(leaf.optionsFirst) &&
       `everything from the first positional on is literal, including options and --${leafTarget}`,
-    describeUnknownOptions(defaultUnknown, leafBefore, leafTarget),
+    describeUnknownOptions(defaultUnknown, leafBefore, leafTarget, builtInNote),
   ];
 }
 
-function describeUnknownOptions(mode: Command['unknownOptions'], before: string, target = ''): string | false {
-  if (mode === 'positional') return `unknown options kept as positionals${target}`;
+function builtInUnknownNote(rootUnknown: Command['unknownOptions'], hasVersion: boolean): string {
+  const example = hasVersion ? '--help=x/--version=x' : '--help=x';
+  if (rootUnknown === 'positional') return `valued built-ins (${example}) stay positionals`;
+  if (rootUnknown === 'separate') return `valued built-ins (${example}) are forwarded alone`;
+  return `valued built-ins (${example}) error`;
+}
+
+function describeUnknownOptions(
+  mode: Command['unknownOptions'],
+  before: string,
+  target = '',
+  builtInNote = ''
+): string | false {
+  if (mode === 'positional') {
+    return `unknown options kept as positionals${target}${builtInNote ? ` (${builtInNote})` : ''}`;
+  }
   if (mode === 'separate') {
-    return `unknown options${before} forwarded${target} (consuming a following word as value unless = or --no-)`;
+    const suffix = builtInNote ? `; ${builtInNote}` : '';
+    return `unknown options${before} forwarded${target} (consuming a following word as value unless = or --no-${suffix})`;
   }
   return false;
 }

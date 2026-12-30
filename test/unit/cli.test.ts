@@ -147,7 +147,11 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     env: Record<string, string | undefined> | undefined,
     ...argv: string[]
   ): Promise<{ exitCode: number; stderr: string; stdout: string }> {
-    const child = Bun.spawn([runtime, path.join(outDir, 'cli.mjs'), ...argv], {
+    const args =
+      runtime === 'bun'
+        ? ['--no-env-file', path.join(outDir, 'cli.mjs'), ...argv]
+        : [path.join(outDir, 'cli.mjs'), ...argv];
+    const child = Bun.spawn([runtime, ...args], {
       env,
       stderr: 'pipe',
       stdout: 'pipe',
@@ -179,7 +183,11 @@ test('parseOrExit uses compact help for AI agents while parse stays environment-
 });
 
 async function runSnippet(code: string, overrides: Record<string, string | undefined>): Promise<string> {
-  const child = Bun.spawn(['bun', '-e', code], { env: cleanEnv(overrides), stderr: 'pipe', stdout: 'pipe' });
+  const child = Bun.spawn(['bun', '--no-env-file', '-e', code], {
+    env: cleanEnv(overrides),
+    stderr: 'pipe',
+    stdout: 'pipe',
+  });
   const [exitCode, stderr, stdout] = await Promise.all([
     child.exited,
     new Response(child.stderr).text(),
@@ -194,7 +202,7 @@ function cleanEnv(overrides: Record<string, string | undefined>): Record<string,
   for (const [key, value] of Object.entries(process.env)) {
     if (
       value !== undefined &&
-      !/^(?:NODE_ENV|VITEST|JEST_WORKER_ID|NODE_TEST_CONTEXT|AI_AGENT|CLAUDECODE|CODEX_|GEMINI_CLI|ANTIGRAVITY_|CURSOR_|COPILOT_|CLINE_ACTIVE|OPENCODE|AUGMENT_AGENT|AMP_CURRENT_THREAD_ID)/u.test(
+      !/^(?:BUN_OPTIONS|NODE_ENV|VITEST|JEST_WORKER_ID|NODE_TEST_CONTEXT|AI_AGENT|CLAUDECODE|CODEX_|GEMINI_CLI|ANTIGRAVITY_|CURSOR_|COPILOT_|CLINE_ACTIVE|OPENCODE|AUGMENT_AGENT|AMP_CURRENT_THREAD_ID)/u.test(
         key
       )
     ) {
