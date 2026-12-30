@@ -15,8 +15,9 @@ export interface BooleanOption extends CommonOption {
   default?: boolean;
   required?: boolean;
   /**
-   * Whether `--no-name` is accepted: `'allow'` (default), `'forbid'`, or `'only'`, which accepts nothing but
-   * `--no-name` and makes the value `true` when it is absent.
+   * Whether `--no-name` is accepted: `'allow'` (default), `'forbid'`, which rejects the value `false` too, so that no
+   * later argument can turn the option off, or `'only'`, which accepts nothing but `--no-name` and makes the value `true`
+   * when it is absent.
    */
   negation?: 'allow' | 'forbid' | 'only';
 }

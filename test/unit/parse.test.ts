@@ -137,6 +137,58 @@ describe('options', () => {
     expect(usageError(command, ['--sync-base']).message).toBe("unknown option '--sync-base'");
   });
 
+  describe('a flag that forbids its negation', () => {
+    const options = {
+      dryRun: { type: 'boolean', negation: 'forbid', default: false, alias: ['d', 'simulate'] },
+      force: { type: 'boolean', alias: 'f' },
+    } as const;
+    const positionals = { files: { type: 'string', variadic: true } } as const;
+    const command: Command = { name: 'tool', options, commands: [{ name: 'run', positionals }], positionals };
+
+    test.each([
+      ['--dry-run=false'],
+      ['--dryRun=false'],
+      ['--simulate=false'],
+      ['-d=false'],
+      ['-fd=false'],
+      ['--no-dry-run'],
+      ['--no-dryRun'],
+      ['--no-simulate'],
+      ['--no-dry-run=true'],
+    ])('stays on before %s', (argument) => {
+      for (const argv of [
+        [argument],
+        ['--dry-run', argument],
+        ['--dry-run', 'run', argument],
+        ['run', '-d', argument],
+      ]) {
+        for (const detachedBooleans of [false, true]) {
+          expect(usageError({ ...command, detachedBooleans }, argv).message).toMatch(
+            /does not take the value|unknown/u
+          );
+        }
+      }
+    });
+
+    test('rejects a detached false instead of taking it as a positional', () => {
+      const detached = { ...command, detachedBooleans: true };
+
+      for (const name of ['--dry-run', '--dryRun', '--simulate', '-d', '-fd']) {
+        for (const argv of [
+          [name, 'false'],
+          ['run', name, 'false'],
+        ]) {
+          expect(usageError(detached, argv).message).toBe(
+            "option '-d, --dry-run, --simulate' does not take the value 'false'"
+          );
+          expect(parse(command, argv).args).toMatchObject({ dryRun: true, files: ['false'] });
+        }
+        expect(parse(detached, [name, 'true']).args).toMatchObject({ dryRun: true, files: [] });
+      }
+      expect(parse(command, ['--dry-run=true', '-d=true']).args).toMatchObject({ dryRun: true });
+    });
+  });
+
   test('takes a detached boolean literal only when asked to', () => {
     const detached = { ...tool, detachedBooleans: true };
 
