@@ -2,17 +2,19 @@ import { writeSync } from 'node:fs';
 
 import { CliExit, messageOf, UsageError } from './errors.js';
 import { reportable, select, type Selection } from './parse.js';
-import type { Args, Command, Options, Positionals } from './types.js';
+import type { Args, ArgsOf, Command, Options, Positionals } from './types.js';
 
 /**
  * Parses the arguments and runs the selected command. Ends the process after printing the help, the version, or a
  * usage error. Rejects with whatever else a command throws.
  */
-export async function runCli<const O extends Options, const P extends Positionals>(
+export function runCli<const O extends Options, const P extends Positionals>(
   command: Command<O, P>,
-  argv: readonly string[] = process.argv.slice(2)
-): Promise<void> {
-  const { args, scope, ...context } = exitOnRequest(() => select(command as Command, argv));
+  argv?: readonly string[]
+): Promise<void>;
+export function runCli(command: Command, argv?: readonly string[]): Promise<void>;
+export async function runCli(command: Command, argv: readonly string[] = process.argv.slice(2)): Promise<void> {
+  const { args, scope, ...context } = exitOnRequest(() => select(command, argv));
   try {
     for (const command of scope.path) await command.before?.(args, context);
     try {
@@ -34,14 +36,19 @@ export async function runCli<const O extends Options, const P extends Positional
  */
 export function parseOrExit<const O extends Options, const P extends Positionals>(
   command: Command<O, P> & { commands?: undefined },
-  argv: readonly string[] = process.argv.slice(2)
-): Args<O, P> {
+  argv?: readonly string[]
+): Args<O, P>;
+export function parseOrExit<const C extends Command & { commands?: undefined }>(
+  command: C,
+  argv?: readonly string[]
+): ArgsOf<C>;
+export function parseOrExit(command: Command, argv: readonly string[] = process.argv.slice(2)): unknown {
   const { args } = exitOnRequest(() => {
-    const selection = select(command as Command, argv);
-    runSynchronousCheck(command as Command, selection);
+    const selection = select(command, argv);
+    runSynchronousCheck(command, selection);
     return selection;
   });
-  return args as Args<O, P>;
+  return args;
 }
 
 function runSynchronousCheck(command: Command, { args, scope, ...context }: Selection): void {

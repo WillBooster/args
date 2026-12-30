@@ -115,6 +115,42 @@ test('infers the arguments of functions written directly in a call', async () =>
   expect(parsed.args).toEqual(args);
 });
 
+test('infers the arguments of the root command beside subcommands written directly in a call', () => {
+  const { args } = parse(
+    {
+      name: 'tool',
+      options: { all: { type: 'boolean' } },
+      commands: [
+        {
+          name: 'sub',
+          run(args) {
+            void args;
+          },
+        },
+      ],
+      check(args) {
+        expectTypeOf(args).toEqualTypeOf<{ all?: boolean }>();
+      },
+    },
+    ['sub']
+  );
+  expectTypeOf(args.all).toEqualTypeOf<boolean | undefined>();
+  expectTypeOf(args.other).toEqualTypeOf<unknown>();
+  expect(args).toEqual({});
+});
+
+test('accepts a choice between commands and explicit type arguments', async () => {
+  const build = defineCommand({ name: 'build', options: { out: { type: 'string', default: 'dist' } } });
+  const serve = defineCommand({ name: 'serve', options: { port: { type: 'number', default: 80 } } });
+  const chosen = [build, serve][process.argv.length > 0 ? 0 : 1]!;
+
+  expectTypeOf(parse(chosen, []).args).toEqualTypeOf<{ out: string } | { port: number }>();
+  expectTypeOf(parseOrExit(chosen, [])).toEqualTypeOf<{ out: string } | { port: number }>();
+  await runCli(chosen, []);
+  expectTypeOf(parse<typeof build>(build, []).args).toEqualTypeOf<{ out: string }>();
+  expect(parseOrExit<typeof build>(build, [])).toEqual({ out: 'dist' });
+});
+
 test('shares options between commands', () => {
   const shared = { verbose: { type: 'boolean' }, workingDir: { type: 'string', alias: 'w' } } as const;
   const build = defineCommand({
