@@ -1,4 +1,4 @@
-import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, type Flag, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -142,12 +142,29 @@ function acceptedFlags(key: string, scope: Scope): string[] {
   for (let current = scope, ancestor = scope.parent; ancestor; current = ancestor, ancestor = ancestor.parent) {
     const ancestorOption = ancestor.options.get(key);
     if (!ancestorOption || ancestorOption.hidden) continue;
-    const inheritedFlag = preferredRegisteredFlag(key, ancestor);
-    if (!inheritedFlag || seen.has(inheritedFlag) || current.flags.get(inheritedFlag)?.key === key) continue;
-    seen.add(inheritedFlag);
-    labels.push(`${inheritedFlag} (before ${current.command.name})`);
+    const lost = [...ancestor.flags].filter(([name, flag]) => flag.key === key && current.flags.get(name)?.key !== key);
+    for (const name of representativeFlags(lost)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      labels.push(`${name} (before ${current.command.name})`);
+    }
   }
   return labels;
+}
+
+function representativeFlags(entries: readonly [string, Flag][]): string[] {
+  const names = new Set(entries.map(([name]) => name));
+  return entries
+    .filter(([name, flag]) => {
+      if (flag.negated && names.has(`--${name.slice(5)}`)) return false;
+      const canonical = name.startsWith('--no-')
+        ? `--no-${longName(name.slice(5))}`
+        : name.startsWith('--')
+          ? `--${longName(name.slice(2))}`
+          : name;
+      return canonical === name || !names.has(canonical);
+    })
+    .map(([name]) => name);
 }
 
 function preferredRegisteredFlag(key: string, scope: Scope): string | undefined {
