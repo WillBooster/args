@@ -30,6 +30,7 @@ const words = [
   '--list',
   '--once=1',
   'deploy',
+  'nested',
 ];
 
 describe('a command line with a misplaced secret', () => {
@@ -72,7 +73,7 @@ describe('a command line with a misplaced secret', () => {
         ...setting,
         name: 'tool',
         commands: [
-          tool({ name: 'start' }),
+          tool({ name: 'start', commands: [tool({ name: 'nested' })] }),
           tool({ name: 'deploy', options: { keys: { ...secret, secret: isSecret } } }),
         ],
         defaultCommand: 'start',

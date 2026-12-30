@@ -69,8 +69,8 @@ type DescribeError = (canQuote: boolean) => string;
 
 class Parser {
   scope: Scope;
-  /** Unlike the selected command, never a default command that was entered because no name was given. */
-  private lastNamed: Command;
+  /** The first command whose default command was entered without its name, which the user can have misspelled. */
+  private firstUnnamed: Command | undefined;
   /** The help must be printed even when the rest of the command line is wrong, so an error waits until the end. */
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
@@ -81,7 +81,6 @@ class Parser {
 
   constructor(root: Command) {
     this.scope = createScope(root);
-    this.lastNamed = root;
   }
 
   parse(argv: readonly string[]): Selection {
@@ -115,7 +114,7 @@ class Parser {
     for (const [key, positional] of positionals) this.completePositional(key, positional);
     // Only now is the command selected whose secrets count.
     if (this.describeFirstError)
-      throw new UsageError(this.describeFirstError(!canHoldSecret(this.scope, this.lastNamed)));
+      throw new UsageError(this.describeFirstError(!canHoldSecret(this.scope, this.firstUnnamed)));
     this.applyDefaults([...options, ...positionals]);
 
     return {
@@ -142,7 +141,6 @@ class Parser {
       const child = command.commands.find(({ name, aliases }) => name === word || aliases?.includes(word));
       if (child) {
         this.scope = enterCommand(this.scope, child);
-        this.lastNamed = child;
         return;
       }
       if (this.enterDefaultCommand()) {
@@ -393,6 +391,7 @@ class Parser {
     const { command } = this.scope;
     const child = command.commands?.find(({ name }) => name === command.defaultCommand);
     if (!child || this.words.length > 0) return false;
+    this.firstUnnamed ??= command;
     this.scope = enterCommand(this.scope, child);
     return true;
   }
