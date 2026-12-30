@@ -99,18 +99,18 @@ Positionals are filled in the order of their keys. They accept `type`, `required
 
 ### Commands
 
-| Property                  | Meaning                                                                                                                                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`                | Subcommands, which also accept the options of their parents                                                                                                                                          |
-| `defaultCommand`          | Name of the subcommand to select when the first word names none                                                                                                                                      |
-| `before`, `check`, `run`  | Called in this order. `before` of every parent runs first. A plain error thrown by `check` is a usage error                                                                                          |
-| `doubleDash`              | `'separate'` puts the arguments after `--` in `context.rest`. By default they are positionals                                                                                                        |
-| `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown`. `--help=x` counts as unknown, while `--help` prints the help |
-| `optionsFirst`            | Treats everything from the first positional on as positionals                                                                                                                                        |
-| `detachedBooleans`        | Accepts `--flag true` and `--flag false`                                                                                                                                                             |
-| `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive                                                                            |
-| `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                                                                                        |
-| `epilogue`                | Text at the end of the help                                                                                                                                                                          |
+| Property                  | Meaning                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `commands`                | Subcommands, which also accept the options of their parents                                                                                                                                                                    |
+| `defaultCommand`          | Name of the subcommand to select when the first word names none                                                                                                                                                                |
+| `before`, `check`, `run`  | Called in this order. `before` of every parent runs first. A plain error thrown by `check` is a usage error                                                                                                                    |
+| `doubleDash`              | `'separate'` puts the arguments after `--` in `context.rest`. By default they are positionals                                                                                                                                  |
+| `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown`. The built-in help and version options with a value, as in `--help=x`, count as unknown |
+| `optionsFirst`            | Treats everything from the first positional on as positionals                                                                                                                                                                  |
+| `detachedBooleans`        | Accepts `--flag true` and `--flag false`                                                                                                                                                                                       |
+| `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive                                                                                                      |
+| `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                                                                                                                  |
+| `epilogue`                | Text at the end of the help                                                                                                                                                                                                    |
 
 ### Tests
 
@@ -142,7 +142,7 @@ What changes for the users of the command:
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
 - A usage error prints one line and a hint about `--help` instead of the whole help, and only the first problem.
 - `--version` exists only when `version` is set.
-- `--help=false` and `--version=false` are errors, as is any other value of these two and of their short forms. yargs runs the command, and prints the help or the version only for `=true`.
+- A value given to the built-in help and version options, as in `--help=false`, is an error. yargs runs the command, and prints the help or the version only for `=true`.
 
 ## Migrating from commander
 
@@ -167,4 +167,4 @@ What changes for the users of the command:
 - Words after `--` never select a command.
 - Every usage error starts with `error: `, including one thrown by a command.
 - There is no `help` command, and an unknown name brings no suggestion.
-- A value given to the version letter, as in `-V=1`, is an error, as is `--version=1`. commander prints the version for the letter.
+- A value given to the built-in version letter, as in `-V=1`, is an error, as for the other built-in options. commander prints the version.
