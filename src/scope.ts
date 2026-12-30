@@ -33,11 +33,11 @@ export function inheritedFrom(scope: Scope, key: keyof Command): Command | undef
 }
 
 /**
- * Whether the command line can hold a secret: one of the selected command, of its parents, or of a subcommand below it,
- * whose name can be missing or misspelled.
+ * Whether the command line can hold a secret: one of the selected command, of its parents, or of a subcommand below the
+ * last command that was named, because the name of that subcommand can be missing or misspelled.
  */
-export function canHoldSecret({ command, path }: Scope): boolean {
-  return path.some(declaresSecret) || hasSecretBelow(command);
+export function canHoldSecret({ path }: Scope, lastNamed: Command): boolean {
+  return path.some(declaresSecret) || hasSecretBelow(lastNamed);
 }
 
 function hasSecretBelow({ commands = [] }: Command): boolean {

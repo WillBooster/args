@@ -82,7 +82,7 @@ A secret value can end up anywhere on a malformed command line, for example as t
 - An unknown option is reported by its position, because its name can contain the value, as in `--keysVALUE`.
 - What `parse` throws is shown only when it is a `UsageError`, because errors such as that of `JSON.parse` quote the value.
 - What `check` throws is always shown, so it must not contain a value, and neither must a `UsageError`.
-- A value given to a subcommand beside the one that declares the `secret` can still be quoted.
+- A value given to a subcommand beside the one that declares the `secret` can still be quoted, except to a default command that was selected without its name.
 
 `--help` and `-h` are built in, and so are `--version` and its letter when `version` is set, unless the command defines an option of that name. They take no value, and win over everything else on the command line, errors included: `--help false` and `--help --help=false` print the help and exit with 0, and `--version false` prints the version. The help wins over the version given separately. Of both in combined letters, as in `-vh`, the first one counts. With a value in the same argument, as in `--help=false`, they count as an unknown option, which is an error by default, and do not cancel such a request.
 

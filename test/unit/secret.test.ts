@@ -66,6 +66,18 @@ describe('a command line with a misplaced secret', () => {
         defaultCommand: 'deploy',
       }),
     ],
+    [
+      'a subcommand beside the default command',
+      (setting, isSecret) => ({
+        ...setting,
+        name: 'tool',
+        commands: [
+          tool({ name: 'start' }),
+          tool({ name: 'deploy', options: { keys: { ...secret, secret: isSecret } } }),
+        ],
+        defaultCommand: 'start',
+      }),
+    ],
   ])('never has it quoted when %s declares it', (_, create) => {
     for (const setting of settings) {
       expect(messages(create(setting, true)).filter((message) => message.includes(marker))).toEqual([]);

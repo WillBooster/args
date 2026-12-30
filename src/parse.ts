@@ -69,6 +69,8 @@ type DescribeError = (canQuote: boolean) => string;
 
 class Parser {
   scope: Scope;
+  /** Unlike the selected command, never a default command that was entered because no name was given. */
+  private lastNamed: Command;
   /** The help must be printed even when the rest of the command line is wrong, so an error waits until the end. */
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
@@ -79,6 +81,7 @@ class Parser {
 
   constructor(root: Command) {
     this.scope = createScope(root);
+    this.lastNamed = root;
   }
 
   parse(argv: readonly string[]): Selection {
@@ -111,7 +114,8 @@ class Parser {
     for (const [key, option] of options) this.completeOption(key, option);
     for (const [key, positional] of positionals) this.completePositional(key, positional);
     // Only now is the command selected whose secrets count.
-    if (this.describeFirstError) throw new UsageError(this.describeFirstError(!canHoldSecret(this.scope)));
+    if (this.describeFirstError)
+      throw new UsageError(this.describeFirstError(!canHoldSecret(this.scope, this.lastNamed)));
     this.applyDefaults([...options, ...positionals]);
 
     return {
@@ -138,6 +142,7 @@ class Parser {
       const child = command.commands.find(({ name, aliases }) => name === word || aliases?.includes(word));
       if (child) {
         this.scope = enterCommand(this.scope, child);
+        this.lastNamed = child;
         return;
       }
       if (this.enterDefaultCommand()) {
@@ -306,18 +311,18 @@ class Parser {
     previous: unknown,
     label: () => string
   ): unknown {
-    const invalid = (reason: string, canHoldValue = false): void =>
+    const invalid = (reason: string, isPublic: boolean): void =>
       this.fail((canQuote) => {
         if (canQuote) return `${label()} ${quote(value)} is invalid. ${reason}`;
-        return definition.secret || canHoldValue ? `${label()} is invalid.` : `${label()} is invalid. ${reason}`;
+        return isPublic ? `${label()} is invalid. ${reason}` : `${label()} is invalid.`;
       });
     if (definition.type === 'number') {
       const number = toNumber(value);
-      if (number === undefined) invalid('Expected a number.');
+      if (number === undefined) invalid('Expected a number.', true);
       return number;
     }
     if (definition.choices && !definition.choices.includes(value)) {
-      invalid(`Allowed choices are ${definition.choices.join(', ')}.`);
+      invalid(`Allowed choices are ${definition.choices.join(', ')}.`, !definition.secret);
       return value;
     }
     if (!definition.parse) return value;
@@ -325,7 +330,7 @@ class Parser {
       return definition.parse(value, previous);
     } catch (error) {
       // `JSON.parse` and the like quote the value in their messages. Only a `UsageError` is worded for the user.
-      invalid(messageOf(error), !(error instanceof UsageError));
+      invalid(messageOf(error), error instanceof UsageError && !definition.secret);
       return undefined;
     }
   }
