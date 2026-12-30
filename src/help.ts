@@ -126,21 +126,28 @@ function visibleConflicts(definition: Option | Positional, scope: Scope): string
   const flags: string[] = [];
   for (const key of definition.conflicts) {
     const other = scope.options.get(key);
-    const name = other && !other.hidden ? acceptedFlag(key, other, scope) : undefined;
-    if (name) flags.push(name);
+    if (other && !other.hidden) flags.push(...acceptedFlags(key, scope));
   }
   return flags;
 }
 
-function acceptedFlag(key: string, option: Option, scope: Scope): string | undefined {
+function acceptedFlags(key: string, scope: Scope): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
   const local = preferredRegisteredFlag(key, scope);
-  if (local) return local;
-  for (let current = scope, ancestor = scope.parent; ancestor; current = ancestor, ancestor = ancestor.parent) {
-    if (ancestor.options.get(key) !== option) break;
-    const inheritedFlag = preferredRegisteredFlag(key, ancestor);
-    if (inheritedFlag) return `${inheritedFlag} (before ${current.command.name})`;
+  if (local) {
+    seen.add(local);
+    labels.push(local);
   }
-  return undefined;
+  for (let current = scope, ancestor = scope.parent; ancestor; current = ancestor, ancestor = ancestor.parent) {
+    const ancestorOption = ancestor.options.get(key);
+    if (!ancestorOption || ancestorOption.hidden) continue;
+    const inheritedFlag = preferredRegisteredFlag(key, ancestor);
+    if (!inheritedFlag || seen.has(inheritedFlag) || current.flags.get(inheritedFlag)?.key === key) continue;
+    seen.add(inheritedFlag);
+    labels.push(`${inheritedFlag} (before ${current.command.name})`);
+  }
+  return labels;
 }
 
 function preferredRegisteredFlag(key: string, scope: Scope): string | undefined {
