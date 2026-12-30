@@ -20,7 +20,7 @@ await runCli(
       defineCommand({
         name: 'run',
         aliases: ['r'],
-        description: 'Run a file',
+        description: 'Run a file\nMore details for the run command.',
         doubleDash: 'separate',
         options: {
           mode: { type: 'string', alias: 'm', choices: ['fast', 'safe'], default: 'fast', description: 'How to run' },
@@ -46,6 +46,25 @@ await runCli(
           error.message += ' (check)';
         },
       },
+      defineCommand({
+        name: 'inspect',
+        description: 'Inspect targets',
+        optionsFirst: true,
+        unknownOptions: 'positional',
+        detachedBooleans: true,
+        options: {
+          dryRun: { type: 'boolean', negation: 'forbid', description: 'Preview only' },
+          syncBase: { type: 'boolean', negation: 'only', description: 'Skip base sync' },
+          format: {
+            type: 'string',
+            once: true,
+            allowDashValue: true,
+            conflicts: ['dryRun', 'syncBase', 'secret'],
+            description: 'First line.\n\nSecond line.',
+          },
+          token: { type: 'string', secret: true, default: 'hidden-default', choices: ['hidden-choice'] },
+        },
+      }),
       { name: 'large', description: 'x '.repeat(200_000) },
     ],
   })

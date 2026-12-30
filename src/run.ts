@@ -1,5 +1,6 @@
 import { writeSync } from 'node:fs';
 
+import { isAiAgent } from './agent.js';
 import { CliExit, messageOf, UsageError } from './errors.js';
 import { reportable, select, type Selection } from './parse.js';
 import type { ArgsOf, Command, Options, Positionals } from './types.js';
@@ -14,7 +15,7 @@ export function runCli<const O extends Options, const P extends Positionals>(
 ): Promise<void>;
 export function runCli(command: Command, argv?: readonly string[]): Promise<void>;
 export async function runCli(command: Command, argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const { args, scope, ...context } = exitOnRequest(() => select(command, argv));
+  const { args, scope, ...context } = exitOnRequest(() => select(command, argv, { compactHelp: isAiAgent() }));
   try {
     for (const command of scope.path) await command.before?.(args, context);
     try {
@@ -44,7 +45,7 @@ export function parseOrExit<const C extends Command & { commands?: undefined }>(
 ): ArgsOf<C>;
 export function parseOrExit(command: Command, argv: readonly string[] = process.argv.slice(2)): unknown {
   const { args } = exitOnRequest(() => {
-    const selection = select(command, argv);
+    const selection = select(command, argv, { compactHelp: isAiAgent() });
     runSynchronousCheck(command, selection);
     return selection;
   });

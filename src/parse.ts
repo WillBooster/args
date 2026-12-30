@@ -41,8 +41,12 @@ export function parse(command: Command, argv: readonly string[]): ParseResult {
   return { ...result, command: scope.command };
 }
 
-export function select(command: Command, argv: readonly string[]): Selection {
-  const parser = new Parser(command);
+export interface SelectOptions {
+  compactHelp?: boolean;
+}
+
+export function select(command: Command, argv: readonly string[], options?: SelectOptions): Selection {
+  const parser = new Parser(command, options?.compactHelp);
   try {
     return parser.parse(argv);
   } catch (error) {
@@ -78,9 +82,11 @@ class Parser {
   private readonly words: string[] = [];
   private rest: readonly string[] = [];
   private readonly unknown: string[] = [];
+  private readonly compactHelp: boolean;
 
-  constructor(root: Command) {
+  constructor(root: Command, compactHelp = false) {
     this.scope = createScope(root);
+    this.compactHelp = compactHelp;
   }
 
   parse(argv: readonly string[]): Selection {
@@ -103,7 +109,7 @@ class Parser {
   }
 
   private finish(): Selection {
-    if (this.request === 'help') throw new CliExit(renderHelp(this.scope));
+    if (this.request === 'help') throw new CliExit(renderHelp(this.scope, this.compactHelp));
     if (this.request === 'version') throw new CliExit(`${inherited(this.scope, 'version')}\n`);
 
     this.enterDefaultCommand();
