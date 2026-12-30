@@ -1,4 +1,4 @@
-import { aliasesOf, createScope, enterCommand, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -134,21 +134,12 @@ function visibleConflicts(definition: Option | Positional, scope: Scope): string
 function acceptedFlag(key: string, option: Option, scope: Scope): string | undefined {
   const local = preferredRegisteredFlag(key, scope);
   if (local) return local;
-  const ancestors = ancestorScopes(scope.path);
-  for (let index = ancestors.length - 1; index >= 0; index--) {
-    const ancestor = ancestors[index]!;
-    if (ancestor.options.get(key) !== option) continue;
+  for (let current = scope, ancestor = scope.parent; ancestor; current = ancestor, ancestor = ancestor.parent) {
+    if (ancestor.options.get(key) !== option) break;
     const inheritedFlag = preferredRegisteredFlag(key, ancestor);
-    if (inheritedFlag) return `${inheritedFlag} (before ${scope.path[index + 1]!.name})`;
+    if (inheritedFlag) return `${inheritedFlag} (before ${current.command.name})`;
   }
   return undefined;
-}
-
-function ancestorScopes(path: Scope['path']): Scope[] {
-  if (path.length <= 1) return [];
-  const scopes: Scope[] = [createScope(path[0])];
-  for (const command of path.slice(1, -1)) scopes.push(enterCommand(scopes.at(-1)!, command));
-  return scopes;
 }
 
 function preferredRegisteredFlag(key: string, scope: Scope): string | undefined {

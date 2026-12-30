@@ -10,6 +10,7 @@ export interface Flag {
 export interface Scope {
   path: readonly [Command, ...Command[]];
   command: Command;
+  parent?: Scope;
   options: ReadonlyMap<string, Option>;
   flags: ReadonlyMap<string, Flag>;
 }
@@ -19,7 +20,7 @@ export function createScope(root: Command): Scope {
 }
 
 export function enterCommand(scope: Scope, command: Command): Scope {
-  return extendScope([...scope.path, command], scope.options);
+  return extendScope([...scope.path, command], scope.options, scope);
 }
 
 /** The value of an inherited setting. */
@@ -65,7 +66,11 @@ export function aliasesOf({ alias = [] }: { alias?: string | readonly string[] }
   return typeof alias === 'string' ? [alias] : alias;
 }
 
-function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: ReadonlyMap<string, Option>): Scope {
+function extendScope(
+  path: readonly [Command, ...Command[]],
+  inheritedOptions: ReadonlyMap<string, Option>,
+  parent?: Scope
+): Scope {
   const command = path.at(-1)!;
   validateStructure(command);
 
@@ -92,6 +97,7 @@ function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: R
   return {
     path,
     command,
+    parent,
     options: new Map([...own, ...kept]),
     flags: new Map([...kept.flatMap(([key, option]) => flagsOf(key, option)), ...ownFlags]),
   };
