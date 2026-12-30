@@ -22,7 +22,7 @@ export function renderHelp(scope: Scope, compact = false): string {
       compact ? 'Args' : 'Arguments',
       positionals.map(([key, positional]) => [longName(key), describe(positional, compactOptions)])
     ),
-    formatSection('Commands', commandRows(command, compact)),
+    formatSection('Commands', commandRows(command)),
     formatSection('Options', optionRows(scope, compact)),
     command.epilogue,
   ]
@@ -58,14 +58,11 @@ function formatUsage({ command, path }: Scope): string {
   return `Usage: ${parts.join(' ')}`;
 }
 
-function commandRows(command: Command, compact: boolean): Row[] {
-  return (command.commands ?? []).map(({ name, aliases = [], description = '' }) => {
-    const text = compact ? (description.split('\n', 1)[0] ?? '') : description;
-    return [
-      [name, ...aliases].join(', '),
-      name === command.defaultCommand ? `${text} (default command)`.trimStart() : text,
-    ];
-  });
+function commandRows(command: Command): Row[] {
+  return (command.commands ?? []).map(({ name, aliases = [], description = '' }) => [
+    [name, ...aliases].join(', '),
+    name === command.defaultCommand ? `${description} (default command)`.trimStart() : description,
+  ]);
 }
 
 function optionRows(scope: Scope, compact: boolean): Row[] {
@@ -88,7 +85,7 @@ function renderParsingRules(scope: Scope): string {
     scope.command.optionsFirst && 'options must precede first positional',
     unknown === 'positional' && 'unknown options kept as positionals',
     unknown === 'separate' && 'unknown options forwarded',
-    inherited(scope, 'detachedBooleans') && 'booleans accept separate true/false',
+    inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
 }
