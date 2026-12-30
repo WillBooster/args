@@ -1,4 +1,4 @@
-import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, createScope, enterCommand, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -79,55 +79,48 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 }
 
 function renderParsingRules(scope: Scope): string {
+  const { command } = scope;
+  const defaultChain = defaultCommandChain(command);
+  const rules: (string | false)[] = isRunnable(command)
+    ? runnableParsingRules(scope)
+    : defaultChain.length > 0
+      ? defaultParsingRules(scope, defaultChain)
+      : [];
+  if (inherited(scope, 'detachedBooleans')) {
+    rules.push('positive booleans accept separate true/false (true only with no negation)');
+  }
+  const active = rules.filter(Boolean);
+  return active.length > 0 ? `Parsing: ${active.join('; ')}` : '';
+}
+
+function runnableParsingRules(scope: Scope): (string | false)[] {
   const optionsFirst = Boolean(scope.command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
-  const rules = [
-    doubleDashRule(scope, beforePositional),
+  return [
+    inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} forwards remaining args`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
-    unknownOptionsRule(scope, beforePositional),
-    inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
-  ].filter(Boolean);
-  return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
+    describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
+  ];
 }
 
-function doubleDashRule(scope: Scope, beforePositional: string): string | false {
-  const rootSeparate = inherited(scope, 'doubleDash') === 'separate';
-  const defaultChild = defaultSubcommand(scope.command);
-  if (!defaultChild) return rootSeparate && `--${beforePositional} forwards remaining args`;
-
-  const defaultSeparate = (defaultChild.doubleDash ?? inherited(scope, 'doubleDash')) === 'separate';
-  const defaultBefore = defaultChild.optionsFirst ? ' before the first positional' : beforePositional;
-  if (defaultSeparate === rootSeparate) return defaultSeparate && `--${defaultBefore} forwards remaining args`;
-  if (defaultSeparate) {
-    return `--${defaultBefore} forwards remaining args for default command '${defaultChild.name}'`;
-  }
-  const otherSeparate = (scope.command.commands ?? []).some(
-    (child) => child !== defaultChild && (child.doubleDash ?? 'separate') === 'separate'
-  );
-  return otherSeparate && `-- forwards remaining args for subcommands except default '${defaultChild.name}'`;
-}
-
-function unknownOptionsRule(scope: Scope, beforePositional: string): string | false {
-  const rootUnknown = inherited(scope, 'unknownOptions');
-  const chain = defaultCommandChain(scope.command);
-  const defaultLeaf = chain.at(-1);
-  if (!defaultLeaf) return describeUnknownOptions(rootUnknown, beforePositional);
-
-  const defaultUnknown = chain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ?? rootUnknown;
-  const defaultBefore = defaultLeaf.optionsFirst ? ' before the first positional' : beforePositional;
-  if (defaultUnknown === rootUnknown) return describeUnknownOptions(defaultUnknown, defaultBefore);
-
-  const defaultChild = chain[0]!;
-  const label = chain.map(({ name }) => name).join(' ');
-  const otherInherits = (scope.command.commands ?? []).some(
-    (child) => child !== defaultChild && (child.unknownOptions ?? rootUnknown) === rootUnknown
-  );
-  const parts = [
-    describeUnknownOptions(defaultUnknown, defaultBefore, ` for default command '${label}'`),
-    otherInherits &&
-      describeUnknownOptions(rootUnknown, beforePositional, ` for subcommands except default '${defaultChild.name}'`),
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join('; ') : false;
+function defaultParsingRules(scope: Scope, defaultChain: readonly Command[]): (string | false)[] {
+  const first = defaultChain[0]!;
+  const leaf = defaultChain.at(-1)!;
+  const hasSiblings = (scope.command.commands?.length ?? 0) > 1;
+  const defaultDoubleDash = first.doubleDash ?? inherited(scope, 'doubleDash');
+  const defaultUnknown =
+    defaultChain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ??
+    inherited(scope, 'unknownOptions');
+  const firstBefore = first.optionsFirst ? ' before the first positional' : '';
+  const leafBefore = leaf.optionsFirst ? ' before the first positional' : '';
+  const firstTarget = hasSiblings ? ` for default command '${first.name}'` : '';
+  const leafTarget = hasSiblings ? ` for default command '${defaultChain.map(({ name }) => name).join(' ')}'` : '';
+  return [
+    defaultDoubleDash === 'separate' && `--${firstBefore} forwards remaining args${firstTarget}`,
+    Boolean(leaf.optionsFirst) &&
+      `everything from the first positional on is literal, including options and --${leafTarget}`,
+    describeUnknownOptions(defaultUnknown, leafBefore, leafTarget),
+  ];
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string, target = ''): string | false {
@@ -175,13 +168,33 @@ function visibleConflicts(definition: Option | Positional, scope: Scope): string
   const flags: string[] = [];
   for (const key of definition.conflicts) {
     const other = scope.options.get(key);
-    const name = other && !other.hidden ? acceptedFlag(key, scope) : undefined;
+    const name = other && !other.hidden ? acceptedFlag(key, other, scope) : undefined;
     if (name) flags.push(name);
   }
   return flags;
 }
 
-function acceptedFlag(key: string, scope: Scope): string | undefined {
+function acceptedFlag(key: string, option: Option, scope: Scope): string | undefined {
+  const local = preferredRegisteredFlag(key, scope);
+  if (local) return local;
+  const ancestors = ancestorScopes(scope.path);
+  for (let index = ancestors.length - 1; index >= 0; index--) {
+    const ancestor = ancestors[index]!;
+    if (ancestor.options.get(key) !== option) continue;
+    const inheritedFlag = preferredRegisteredFlag(key, ancestor);
+    if (inheritedFlag) return `${inheritedFlag} (before ${scope.path[index + 1]!.name})`;
+  }
+  return undefined;
+}
+
+function ancestorScopes(path: Scope['path']): Scope[] {
+  if (path.length <= 1) return [];
+  const scopes: Scope[] = [createScope(path[0])];
+  for (const command of path.slice(1, -1)) scopes.push(enterCommand(scopes.at(-1)!, command));
+  return scopes;
+}
+
+function preferredRegisteredFlag(key: string, scope: Scope): string | undefined {
   const registered = [...scope.flags].filter(([, flag]) => flag.key === key);
   const preferred = registered.filter(([, flag]) => !flag.negated);
   const pool = preferred.length > 0 ? preferred : registered;
