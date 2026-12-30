@@ -142,7 +142,7 @@ What changes for the users of the command:
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
 - A usage error prints one line and a hint about `--help` instead of the whole help, and only the first problem.
 - `--version` exists only when `version` is set.
-- A value given to the built-in help and version options, as in `--help=false`, is an error unless `unknownOptions` keeps it. yargs runs the command, and prints the help or the version only for `=true`.
+- A value given to the built-in help and version options, as in `--help=false`, is an error unless `unknownOptions` keeps it. yargs prints the help or the version for `=true`, and runs the command for any other value.
 
 ## Migrating from commander
 
