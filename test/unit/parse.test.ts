@@ -533,6 +533,15 @@ test.each<[string, Command]>([
     { name: 'x', positionals: { a: { type: 'string' }, b: { type: 'string', required: true } } },
   ],
   ['a missing default command', { name: 'x', commands: [], defaultCommand: 'a' }],
+  [
+    'the key of a parent option for a positional',
+    {
+      name: 'tool',
+      options: { a: { type: 'string' } },
+      commands: [{ name: 'x', positionals: { a: { type: 'string' } } }],
+      defaultCommand: 'x',
+    },
+  ],
 ])('reports a definition with %s', (_, command) => {
   expect(() => parse(command, [])).toThrow("Command 'x'");
 });

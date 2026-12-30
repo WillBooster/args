@@ -70,6 +70,10 @@ function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: R
   validateStructure(command);
 
   const own = collectOwnOptions(command);
+  const clash = Object.keys(command.positionals ?? {}).find((key) => inheritedOptions.has(key));
+  if (clash)
+    throw new Error(`Command '${command.name}' has a positional with the key of the parent option '${clash}'.`);
+
   const ownFlags = new Map<string, Flag>();
   for (const [key, option] of own) {
     for (const [name, flag] of flagsOf(key, option)) {
