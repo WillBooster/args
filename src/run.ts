@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+
 import { CliExit, UsageError } from './errors.js';
 import { parse, type ParseResult, reportable, select, type Selection } from './parse.js';
 import type { ArgsOf, Command, Context } from './types.js';
@@ -41,10 +43,24 @@ function exitOnRequest<T>(action: () => T): T {
   } catch (error) {
     if (!(error instanceof CliExit)) throw error;
     if (error instanceof UsageError) {
-      process.stderr.write(`error: ${error.message}\n${error.footer ? `${error.footer}\n` : ''}`);
+      writeFully(process.stderr.fd, `error: ${error.message}\n${error.footer ? `${error.footer}\n` : ''}`);
     } else {
-      process.stdout.write(error.message);
+      writeFully(process.stdout.fd, error.message);
     }
     process.exit(error.exitCode);
+  }
+}
+
+/** `process.stdout.write` can be asynchronous when the output is a pipe, and `process.exit` then drops the rest. */
+function writeFully(fd: number, text: string): void {
+  let remaining = Buffer.from(text);
+  while (remaining.length > 0) {
+    try {
+      remaining = remaining.subarray(writeSync(fd, remaining));
+    } catch (error) {
+      // The reader of a non-blocking pipe is behind. Any other failure, such as a closed pipe, leaves nobody to tell.
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') return;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    }
   }
 }
