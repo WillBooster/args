@@ -30,7 +30,7 @@ interface ValueOption extends CommonOption {
   multiple?: boolean | 'greedy';
   /**
    * Makes the value optional: an occurrence without a value yields `true`. With `'inline'`, only `--name=value`,
-   * `-n=value`, and `-nvalue` give a value, so that a positional can follow the option.
+   * `-n=value`, and `-nvalue` give a value, so that a positional can follow the option. `multiple: 'greedy'` then takes no words either.
    */
   valueOptional?: boolean | 'inline';
   /** Takes the next argument as the value even when it starts with a dash, instead of reporting a missing value. */

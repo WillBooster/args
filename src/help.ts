@@ -57,8 +57,9 @@ export function flagLabel(key: string, option: Option): string {
   const flags = names.map((name) => (name.length === 1 ? `-${name}` : `--${negated ? 'no-' : ''}${name}`)).join(', ');
   if (option.type === 'boolean') return flags;
 
-  const value = `${option.placeholder ?? option.type}${option.multiple === 'greedy' ? '...' : ''}`;
-  if (option.valueOptional === 'inline') return `${flags}[=<${value}>]`;
+  const name = option.placeholder ?? option.type;
+  if (option.valueOptional === 'inline') return `${flags}[=<${name}>]`;
+  const value = `${name}${option.multiple === 'greedy' ? '...' : ''}`;
   return option.valueOptional ? `${flags} [${value}]` : `${flags} <${value}>`;
 }
 
