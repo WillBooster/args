@@ -8,10 +8,10 @@ const maxTermWidth = 32;
 type Row = [term: string, description: string];
 
 export function renderHelp(scope: Scope, compact = false): string {
-  const { command, options } = scope;
+  const { command } = scope;
   const positionals = Object.entries(command.positionals ?? {});
   const formatSection = compact ? renderCompactSection : renderSection;
-  const compactOptions = compact ? options : undefined;
+  const compactScope = compact ? scope : undefined;
   const usageLine = formatUsage(scope);
 
   return `${[
@@ -20,7 +20,7 @@ export function renderHelp(scope: Scope, compact = false): string {
     command.description && (compact ? command.description : wrap(command.description, 0)),
     formatSection(
       compact ? 'Args' : 'Arguments',
-      positionals.map(([key, positional]) => [longName(key), describe(positional, compactOptions)])
+      positionals.map(([key, positional]) => [longName(key), describe(positional, compactScope)])
     ),
     formatSection('Commands', commandRows(command)),
     formatSection('Options', optionRows(scope, compact)),
@@ -66,11 +66,11 @@ function commandRows(command: Command): Row[] {
 }
 
 function optionRows(scope: Scope, compact: boolean): Row[] {
-  const compactOptions = compact ? scope.options : undefined;
+  const compactScope = compact ? scope : undefined;
   const versionAlias = inherited(scope, 'versionAlias');
   const rows: Row[] = [...scope.options]
     .filter(([, option]) => !option.hidden)
-    .map(([key, option]) => [flagLabel(key, option), describe(option, compactOptions)]);
+    .map(([key, option]) => [flagLabel(key, option), describe(option, compactScope)]);
   if (inherited(scope, 'version') !== undefined) {
     rows.push([`${versionAlias ? `-${versionAlias}, ` : ''}--version`, 'Print the version']);
   }
@@ -80,25 +80,28 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 
 function renderParsingRules(scope: Scope): string {
   const unknown = inherited(scope, 'unknownOptions');
+  const optionsFirst = Boolean(scope.command.optionsFirst);
+  const beforePositional = optionsFirst ? ' before the first positional' : '';
   const rules = [
-    inherited(scope, 'doubleDash') === 'separate' && '-- forwards remaining args',
-    scope.command.optionsFirst && 'options must precede first positional',
+    inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} forwards remaining args`,
+    optionsFirst && 'everything from the first positional on is literal, including options and --',
     unknown === 'positional' && 'unknown options kept as positionals',
-    unknown === 'separate' && 'unknown options forwarded',
+    unknown === 'separate' &&
+      `unknown options${beforePositional} forwarded (consuming a following word as value unless = or --no-)`,
     inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
 }
 
-function describe(definition: Option | Positional, compactOptions?: ReadonlyMap<string, Option>): string {
+function describe(definition: Option | Positional, compactScope?: Scope): string {
   const secret = 'secret' in definition && definition.secret;
-  const conflicts = compactOptions ? visibleConflicts(definition, compactOptions) : [];
+  const conflicts = compactScope ? visibleConflicts(definition, compactScope) : [];
   const notes = [
     definition.required && 'required',
     'multiple' in definition && definition.multiple === true && 'repeatable',
-    compactOptions && 'once' in definition && definition.once && 'once',
-    compactOptions && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
-    compactOptions && 'allowDashValue' in definition && definition.allowDashValue && 'allow-dash',
+    compactScope && 'once' in definition && definition.once && 'once',
+    compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
+    compactScope && 'allowDashValue' in definition && definition.allowDashValue && 'allow-dash',
     !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
     conflicts.length > 0 && `conflicts: ${conflicts.join(', ')}`,
@@ -106,20 +109,22 @@ function describe(definition: Option | Positional, compactOptions?: ReadonlyMap<
   return [definition.description, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
 }
 
-function visibleConflicts(definition: Option | Positional, options: ReadonlyMap<string, Option>): string[] {
+function visibleConflicts(definition: Option | Positional, scope: Scope): string[] {
   if (!('conflicts' in definition) || !definition.conflicts) return [];
   const flags: string[] = [];
   for (const key of definition.conflicts) {
-    const other = options.get(key);
-    if (other && !other.hidden) flags.push(primaryFlag(key, other));
+    const other = scope.options.get(key);
+    const name = other && !other.hidden ? acceptedFlag(key, scope) : undefined;
+    if (name) flags.push(name);
   }
   return flags;
 }
 
-function primaryFlag(key: string, option: Option): string {
-  if (key.length === 1) return `-${key}`;
-  const negated = option.type === 'boolean' && option.negation === 'only';
-  return `--${negated ? 'no-' : ''}${longName(key)}`;
+function acceptedFlag(key: string, scope: Scope): string | undefined {
+  const registered = [...scope.flags].filter(([, flag]) => flag.key === key);
+  const preferred = registered.filter(([, flag]) => !flag.negated);
+  const pool = preferred.length > 0 ? preferred : registered;
+  return (pool.find(([name]) => name.startsWith('--')) ?? pool[0])?.[0];
 }
 
 function renderCompactSection(title: string, rows: readonly Row[]): string {

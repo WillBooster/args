@@ -55,7 +55,7 @@ Two functions parse without running a command:
 - `parseOrExit(command)` returns the arguments of a command without subcommands, and prints and exits as `runCli` does. It calls `check`, which must be synchronous, but neither `before` nor `run`.
 - `parse(command, argv)` has no side effects. It throws `UsageError`, or `CliExit` when the help or the version is requested. It calls no function of the command but `onUsageError` and the `parse` of a value.
 
-When `runCli` or `parseOrExit` detects an AI coding agent subprocess outside a test runner, `--help` prints a compact single-line-per-entry format that includes parser rules and option constraints. Set `AI_AGENT=0` to force the human format, or `AI_AGENT=1` to force the compact format.
+When `runCli` or `parseOrExit` detects an AI coding agent subprocess outside a test runner, `--help` prints a compact single-line-per-entry format that includes parser rules and option constraints. Set `AI_AGENT=0` to force the human format, or set `AI_AGENT=1` outside a test runner to force the compact format.
 
 ### Options
 

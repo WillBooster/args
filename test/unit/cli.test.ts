@@ -91,7 +91,7 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
 
     const compactInspect = await spawnCli(cleanEnv({ CODEX_THREAD_ID: 'thread-1' }), 'inspect', '--help');
     expect(compactInspect.stdout).toContain(
-      'Parsing: options must precede first positional; unknown options kept as positionals; positive booleans accept separate true/false (true only with no negation)\n'
+      'Parsing: everything from the first positional on is literal, including options and --; unknown options kept as positionals; positive booleans accept separate true/false (true only with no negation)\n'
     );
     expect(compactInspect.stdout).toContain('--dry-run: Preview only (no negation)\n');
     expect(compactInspect.stdout).toContain(
