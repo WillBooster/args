@@ -143,7 +143,7 @@ function acceptedFlags(key: string, scope: Scope): string[] {
     const ancestorOption = ancestor.options.get(key);
     if (!ancestorOption || ancestorOption.hidden) continue;
     const lost = [...ancestor.flags].filter(([name, flag]) => flag.key === key && current.flags.get(name)?.key !== key);
-    for (const name of representativeFlags(lost)) {
+    for (const name of representativeFlags(lost, current)) {
       if (seen.has(name)) continue;
       seen.add(name);
       labels.push(`${name} (before ${current.command.name})`);
@@ -152,17 +152,19 @@ function acceptedFlags(key: string, scope: Scope): string[] {
   return labels;
 }
 
-function representativeFlags(entries: readonly [string, Flag][]): string[] {
+function representativeFlags(entries: readonly [string, Flag][], childScope: Scope): string[] {
   const names = new Set(entries.map(([name]) => name));
+  const sameChildTarget = (name: string, base: string): boolean =>
+    names.has(base) && childScope.flags.get(name)?.key === childScope.flags.get(base)?.key;
   return entries
     .filter(([name, flag]) => {
-      if (flag.negated && names.has(`--${name.slice(5)}`)) return false;
+      if (flag.negated && sameChildTarget(name, `--${name.slice(5)}`)) return false;
       const canonical = name.startsWith('--no-')
         ? `--no-${longName(name.slice(5))}`
         : name.startsWith('--')
           ? `--${longName(name.slice(2))}`
           : name;
-      return canonical === name || !names.has(canonical);
+      return canonical === name || !sameChildTarget(name, canonical);
     })
     .map(([name]) => name);
 }
