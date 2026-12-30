@@ -124,7 +124,8 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
   run?(args: Args<O, P>, context: Context): void | Promise<void>;
   /**
    * Observes a usage error before it is reported, and may change its `message`, `exitCode`, and `footer`.
-   * Subcommands without their own hook inherit it.
+   * Throwing another error rejects the promise of `runCli` instead of ending the process. Subcommands without their
+   * own hook inherit it.
    */
   onUsageError?(error: UsageError): void;
 }

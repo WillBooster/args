@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { runCli, UsageError } from '../../src/index.js';
+
 let outDir: string;
 
 beforeAll(async () => {
@@ -78,6 +80,21 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
   test('prints a help larger than the buffer of a pipe completely', async () => {
     const { stdout } = await run('large', '--help');
     expect(stdout).toEndWith('Print this help\n');
+  });
+
+  test('lets a hook replace the end of the process by its own error', async () => {
+    const command = {
+      name: 'tool',
+      onUsageError: ({ message }: UsageError) => {
+        throw new TypeError(message);
+      },
+      run: () => {
+        throw new UsageError('from run');
+      },
+    };
+
+    await expect(runCli(command, ['--nope'])).rejects.toThrow(new TypeError("unknown option '--nope'"));
+    await expect(runCli(command, [])).rejects.toThrow(new TypeError('from run'));
   });
 
   async function run(...argv: string[]): Promise<{ exitCode: number; stderr: string; stdout: string }> {

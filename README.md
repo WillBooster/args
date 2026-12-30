@@ -91,7 +91,7 @@ Positionals are filled in the order of their keys. They accept `type`, `required
 | `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown` |
 | `optionsFirst`            | Treats everything from the first positional on as positionals                                                                          |
 | `detachedBooleans`        | Accepts `--flag true` and `--flag false`                                                                                               |
-| `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer                                                              |
+| `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive              |
 | `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                          |
 | `epilogue`                | Text at the end of the help                                                                                                            |
 
@@ -143,4 +143,5 @@ What changes for the users of the command:
 - Booleans also accept `--no-x`, `--x=true`, and `--x=false`. Set `negation: 'forbid'` to reject `--no-x`.
 - `--outDir` is accepted as well as `--out-dir`.
 - Words after `--` never select a command.
+- Every usage error starts with `error: `, including one thrown by a command.
 - There is no `help` command, and an unknown name brings no suggestion.
