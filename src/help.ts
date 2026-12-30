@@ -109,18 +109,21 @@ function doubleDashRule(scope: Scope, beforePositional: string): string | false 
 
 function unknownOptionsRule(scope: Scope, beforePositional: string): string | false {
   const rootUnknown = inherited(scope, 'unknownOptions');
-  const defaultChild = defaultSubcommand(scope.command);
-  if (!defaultChild) return describeUnknownOptions(rootUnknown, beforePositional);
+  const chain = defaultCommandChain(scope.command);
+  const defaultLeaf = chain.at(-1);
+  if (!defaultLeaf) return describeUnknownOptions(rootUnknown, beforePositional);
 
-  const defaultUnknown = defaultChild.unknownOptions ?? rootUnknown;
-  const defaultBefore = defaultChild.optionsFirst ? ' before the first positional' : beforePositional;
+  const defaultUnknown = chain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ?? rootUnknown;
+  const defaultBefore = defaultLeaf.optionsFirst ? ' before the first positional' : beforePositional;
   if (defaultUnknown === rootUnknown) return describeUnknownOptions(defaultUnknown, defaultBefore);
 
+  const defaultChild = chain[0]!;
+  const label = chain.map(({ name }) => name).join(' ');
   const otherInherits = (scope.command.commands ?? []).some(
     (child) => child !== defaultChild && (child.unknownOptions ?? rootUnknown) === rootUnknown
   );
   const parts = [
-    describeUnknownOptions(defaultUnknown, defaultBefore, ` for default command '${defaultChild.name}'`),
+    describeUnknownOptions(defaultUnknown, defaultBefore, ` for default command '${label}'`),
     otherInherits &&
       describeUnknownOptions(rootUnknown, beforePositional, ` for subcommands except default '${defaultChild.name}'`),
   ].filter(Boolean);
@@ -133,6 +136,16 @@ function describeUnknownOptions(mode: Command['unknownOptions'], before: string,
     return `unknown options${before} forwarded${target} (consuming a following word as value unless = or --no-)`;
   }
   return false;
+}
+
+function defaultCommandChain(command: Command): Command[] {
+  const chain: Command[] = [];
+  const seen = new Set<Command>([command]);
+  for (let current = defaultSubcommand(command); current && !seen.has(current); current = defaultSubcommand(current)) {
+    seen.add(current);
+    chain.push(current);
+  }
+  return chain;
 }
 
 function defaultSubcommand(command: Command): Command | undefined {

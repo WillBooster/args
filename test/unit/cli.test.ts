@@ -104,7 +104,13 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
       {},
       { AI_AGENT: '0', CLAUDECODE: '1', ANTIGRAVITY_AGENT: '1' },
       { NODE_ENV: 'test', AI_AGENT: 'github_copilot_vscode_agent', CLAUDECODE: '1' },
-      { CODEX_SANDBOX: 'seatbelt', CODEX_SANDBOX_NETWORK_DISABLED: '1', OPENCODE: '1', OPENCODE_TERMINAL: '1' },
+      {
+        CODEX_SANDBOX: 'seatbelt',
+        CODEX_SANDBOX_NETWORK_DISABLED: '1',
+        OPENCODE: '1',
+        OPENCODE_TERMINAL: '1',
+        CLINE_ACTIVE: 'true',
+      },
       { CURSOR_TRACE_ID: 'trace-1', TERM_PROGRAM: 'kiro', REPL_ID: 'repl-1', JUNIE_DATA: '/tmp', GOOSE_PROVIDER: 'x' },
     ]) {
       const { stdout } = await spawnCli(cleanEnv(humanEnv), 'run', '--help');

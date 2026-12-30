@@ -7,7 +7,6 @@ const exactAgentEnvVars: readonly (readonly [string, readonly string[]])[] = [
   ['CURSOR_AGENT', ['1', 'true']],
   ['COPILOT_AGENT', ['1']],
   ['COPILOT_CLI', ['1']],
-  ['CLINE_ACTIVE', ['true']],
   ['AUGMENT_AGENT', ['1', 'true']],
 ];
 const nonEmptyAgentEnvVars = ['CODEX_THREAD_ID', 'AMP_CURRENT_THREAD_ID'] as const;
