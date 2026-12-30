@@ -79,90 +79,29 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 }
 
 function renderParsingRules(scope: Scope): string {
-  const { command } = scope;
-  const defaultChain = defaultCommandChain(command);
-  const rules: (string | false)[] = isRunnable(command)
-    ? runnableParsingRules(scope)
-    : defaultChain.length > 0
-      ? defaultParsingRules(scope, defaultChain)
-      : [];
-  if (inherited(scope, 'detachedBooleans')) {
-    rules.push('positive booleans accept separate true/false (true only with no negation)');
+  const { command, path } = scope;
+  if (!isRunnable(command)) {
+    if (command.defaultCommand === undefined) return '';
+    const commandPath = [...path.map(({ name }) => name), command.defaultCommand].join(' ');
+    return `Parsing: see '${commandPath} --help' for default command options and parsing rules`;
   }
-  const active = rules.filter(Boolean);
-  return active.length > 0 ? `Parsing: ${active.join('; ')}` : '';
-}
-
-function runnableParsingRules(scope: Scope): (string | false)[] {
-  const optionsFirst = Boolean(scope.command.optionsFirst);
+  const optionsFirst = Boolean(command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
-  return [
+  const rules = [
     inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} forwards remaining args`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
-  ];
+    inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
+  ].filter(Boolean);
+  return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
 }
 
-function defaultParsingRules(scope: Scope, defaultChain: readonly Command[]): (string | false)[] {
-  const first = defaultChain[0]!;
-  const leaf = defaultChain.at(-1)!;
-  const hasSiblings =
-    (scope.command.commands?.length ?? 0) > 1 || defaultChain.some((cmd) => (cmd.commands?.length ?? 0) > 1);
-  const rootUnknown = inherited(scope, 'unknownOptions');
-  const defaultDoubleDash = first.doubleDash ?? inherited(scope, 'doubleDash');
-  const defaultUnknown =
-    defaultChain.findLast((cmd) => cmd.unknownOptions !== undefined)?.unknownOptions ?? rootUnknown;
-  const firstBefore = first.optionsFirst ? ' before the first positional' : '';
-  const leafBefore = leaf.optionsFirst ? ' before the first positional' : '';
-  const firstTarget = hasSiblings ? ` for default command '${first.name}'` : '';
-  const leafTarget = hasSiblings ? ` for default command '${defaultChain.map(({ name }) => name).join(' ')}'` : '';
-  const builtInNote =
-    defaultUnknown !== rootUnknown ? builtInUnknownNote(rootUnknown, inherited(scope, 'version') !== undefined) : '';
-  return [
-    defaultDoubleDash === 'separate' && `--${firstBefore} forwards remaining args${firstTarget}`,
-    Boolean(leaf.optionsFirst) &&
-      `everything from the first positional on is literal, including options and --${leafTarget}`,
-    describeUnknownOptions(defaultUnknown, leafBefore, leafTarget, builtInNote),
-  ];
-}
-
-function builtInUnknownNote(rootUnknown: Command['unknownOptions'], hasVersion: boolean): string {
-  const example = hasVersion ? '--help=x/--version=x' : '--help=x';
-  if (rootUnknown === 'positional') return `valued built-ins (${example}) stay positionals`;
-  if (rootUnknown === 'separate') return `valued built-ins (${example}) are forwarded alone`;
-  return `valued built-ins (${example}) error`;
-}
-
-function describeUnknownOptions(
-  mode: Command['unknownOptions'],
-  before: string,
-  target = '',
-  builtInNote = ''
-): string | false {
-  if (mode === 'positional') {
-    return `unknown options kept as positionals${target}${builtInNote ? ` (${builtInNote})` : ''}`;
-  }
+function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
+  if (mode === 'positional') return 'unknown options kept as positionals';
   if (mode === 'separate') {
-    const suffix = builtInNote ? `; ${builtInNote}` : '';
-    return `unknown options${before} forwarded${target} (consuming a following word as value unless = or --no-${suffix})`;
+    return `unknown options${before} forwarded (consuming a following word as value unless = or --no-)`;
   }
   return false;
-}
-
-function defaultCommandChain(command: Command): Command[] {
-  const chain: Command[] = [];
-  const seen = new Set<Command>([command]);
-  for (let current = defaultSubcommand(command); current && !seen.has(current); current = defaultSubcommand(current)) {
-    seen.add(current);
-    chain.push(current);
-  }
-  return chain;
-}
-
-function defaultSubcommand(command: Command): Command | undefined {
-  return command.defaultCommand === undefined
-    ? undefined
-    : command.commands?.find(({ name }) => name === command.defaultCommand);
 }
 
 function describe(definition: Option | Positional, compactScope?: Scope): string {
