@@ -2,17 +2,15 @@ const falsyValues = new Set(['0', 'false', 'no', 'off']);
 const testRunnerEnvVars = ['VITEST', 'JEST_WORKER_ID', 'NODE_TEST_CONTEXT'] as const;
 const exactAgentEnvVars: readonly (readonly [string, readonly string[]])[] = [
   ['CLAUDECODE', ['1']],
-  ['CODEX_SANDBOX_NETWORK_DISABLED', ['1']],
   ['GEMINI_CLI', ['1']],
   ['ANTIGRAVITY_AGENT', ['1']],
   ['CURSOR_AGENT', ['1', 'true']],
   ['COPILOT_AGENT', ['1']],
   ['COPILOT_CLI', ['1']],
   ['CLINE_ACTIVE', ['true']],
-  ['OPENCODE', ['1']],
   ['AUGMENT_AGENT', ['1', 'true']],
 ];
-const nonEmptyAgentEnvVars = ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'AMP_CURRENT_THREAD_ID'] as const;
+const nonEmptyAgentEnvVars = ['CODEX_THREAD_ID', 'AMP_CURRENT_THREAD_ID'] as const;
 
 /**
  * Detects AI coding agent subprocesses with high precision. IDE-wide, user-config, install-path, filesystem, and TTY
@@ -27,6 +25,7 @@ export function isAiAgent(env: Readonly<Record<string, string | undefined>> = pr
   if (standard !== undefined && standard !== '') return !falsyValues.has(standard.toLowerCase());
 
   return (
+    (env.OPENCODE === '1' && !env.OPENCODE_TERMINAL) ||
     nonEmptyAgentEnvVars.some((name) => Boolean(env[name]?.trim())) ||
     exactAgentEnvVars.some(([name, values]) => {
       const value = env[name];
