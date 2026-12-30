@@ -64,7 +64,7 @@ export function flagLabel(key: string, option: Option): string {
 }
 
 function describe(definition: Option | Positional): string {
-  const secret = definition.type !== 'boolean' && definition.secret;
+  const secret = 'secret' in definition && definition.secret;
   const notes = [
     definition.required && 'required',
     'multiple' in definition && definition.multiple === true && 'repeatable',
