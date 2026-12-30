@@ -229,21 +229,18 @@ class Parser {
     index: number
   ): number {
     let next = index + 1;
+    const inlineOnly = option.valueOptional === 'inline';
     if (option.once && this.values.has(key)) this.fail(`option '${flagLabel(key, option)}' cannot be repeated`);
     if (inline !== undefined) {
       this.storeOption(key, option, inline);
-    } else if (
-      option.valueOptional !== 'inline' &&
-      next < argv.length &&
-      (option.allowDashValue || isWord(argv[next]!))
-    ) {
+    } else if (!inlineOnly && next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {
       this.storeOption(key, option, argv[next++]!);
     } else if (option.valueOptional) {
       this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
     } else {
       this.fail(`option '${flagLabel(key, option)}' argument missing`);
     }
-    if (option.multiple === 'greedy') {
+    if (option.multiple === 'greedy' && !inlineOnly) {
       while (next < argv.length && isWord(argv[next]!)) this.storeOption(key, option, argv[next++]!);
     }
     return next - index;
