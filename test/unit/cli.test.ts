@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+let outDir: string;
+
+beforeAll(async () => {
+  outDir = await mkdtemp(path.join(tmpdir(), 'args-'));
+  await Bun.build({
+    entrypoints: [path.join(import.meta.dir, '../fixtures/cli.ts')],
+    naming: 'cli.mjs',
+    outdir: outDir,
+    target: 'node',
+  });
+});
+
+afterAll(async () => {
+  await rm(outDir, { force: true, recursive: true });
+});
+
+describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
+  test('runs before, check, and the command in this order', async () => {
+    const result = await run('-v', 'r', 'a.ts', '--', '--mode', '1.0');
+
+    expect(result).toEqual({ exitCode: 0, stderr: '', stdout: expect.any(String) });
+    expect(JSON.parse(result.stdout)).toEqual({
+      events: ['before run true', 'check'],
+      file: 'a.ts',
+      mode: 'fast',
+      rest: ['--mode', '1.0'],
+    });
+  });
+
+  test('keeps the exit code that the command sets', async () => {
+    const { exitCode } = await run('run', 'code');
+    expect(exitCode).toBe(7);
+  });
+
+  test.each<[string[], number, string]>([
+    [['run'], 1, "error: missing required argument 'file'\nRun 'tool run --help' for usage.\n"],
+    [
+      ['run', 'a', '-m', 'safe', '--', 'b'],
+      1,
+      "error: --mode safe takes no arguments.\nRun 'tool run --help' for usage.\n",
+    ],
+    [['check', '--x'], 2, "error: unknown option '--x' (check)\nRun 'tool check --help' for usage.\n"],
+    [['run', 'usage'], 3, 'error: bad file\nFix it.\n'],
+  ])('reports the usage error of %p on stderr', async (argv, exitCode, stderr) => {
+    expect(await run(...argv)).toMatchObject({ exitCode, stderr });
+  });
+
+  test('leaves other errors to the runtime', async () => {
+    const { exitCode, stderr } = await run('run', 'crash');
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('crashed');
+    expect(stderr).not.toContain('--help');
+  });
+
+  test('prints the help and the version on stdout', async () => {
+    expect(await run('--version')).toEqual({ exitCode: 0, stderr: '', stdout: '1.2.3\n' });
+
+    const root = await run('--help');
+    expect(root).toMatchObject({ exitCode: 0, stderr: '' });
+    for (const text of ['It has a second line.', 'run, r', 'Run a file', '-v, --verbose', 'See the manual.']) {
+      expect(root.stdout).toContain(text);
+    }
+    expect(root.stdout).not.toContain('secret');
+
+    const { stdout } = await run('run', '--help');
+    for (const text of ['<file>', '--base <ref>', 'choices: fast, safe', 'default: "fast"', '-v, --verbose']) {
+      expect(stdout).toContain(text);
+    }
+    expect(Math.max(...stdout.split('\n').map(({ length }) => length))).toBeLessThanOrEqual(80);
+  });
+
+  test('prints a help larger than the buffer of a pipe completely', async () => {
+    const { stdout } = await run('large', '--help');
+    expect(stdout).toEndWith('Print this help\n');
+  });
+
+  async function run(...argv: string[]): Promise<{ exitCode: number; stderr: string; stdout: string }> {
+    const child = Bun.spawn([runtime, path.join(outDir, 'cli.mjs'), ...argv], { stderr: 'pipe', stdout: 'pipe' });
+    const [exitCode, stderr, stdout] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+      new Response(child.stdout).text(),
+    ]);
+    return { exitCode, stderr, stdout };
+  }
+});

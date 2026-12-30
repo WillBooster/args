@@ -5,3 +5,142 @@
 [![wbfy](https://img.shields.io/badge/wbfy-22.16.3-1e90ff.svg)](https://github.com/WillBooster/shared/tree/main/packages/wbfy)
 
 Zero-dependency command-line argument parser written in TypeScript.
+
+- One declaration of a command gives the parser, the argument types, and the help.
+- Runs on Node.js and Bun, as ES modules and CommonJS.
+- Ambiguous input is an error instead of being silently reinterpreted.
+
+## Usage
+
+```ts
+import { defineCommand, runCli, UsageError } from '@willbooster/args';
+
+const build = defineCommand({
+  name: 'build',
+  description: 'Build a package',
+  options: {
+    outDir: { type: 'string', alias: 'o', default: 'dist', description: 'Output directory' },
+    format: { type: 'string', choices: ['esm', 'cjs'], description: 'Module format' },
+    external: { type: 'string', multiple: true, description: 'Package to leave out of the bundle' },
+    minify: { type: 'boolean', default: true, description: 'Minify the output' },
+  },
+  positionals: { packageDir: { type: 'string', required: true, description: 'Package to build' } },
+  async run({ packageDir, outDir, format, external, minify }) {
+    // packageDir: string, outDir: string, format?: 'esm' | 'cjs', external?: string[], minify: boolean
+    if (format === 'cjs' && !minify) throw new UsageError('--no-minify needs --format esm');
+  },
+});
+
+await runCli(
+  defineCommand({
+    name: 'tool',
+    version: '1.0.0',
+    options: { verbose: { type: 'boolean', alias: 'v', description: 'Show details' } },
+    commands: [build],
+  })
+);
+```
+
+```sh
+tool build packages/app --out-dir=lib --external react --external zod --no-minify -v
+tool build --help
+```
+
+Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments.
+
+`runCli` prints the help and the version to stdout and exits with 0. It prints a usage error to stderr and exits with 1. Any other error that a command throws rejects the promise of `runCli`.
+
+Two functions parse without running a command:
+
+- `parseOrExit(command)` returns the arguments of a command without subcommands, and prints and exits as `runCli` does.
+- `parse(command, argv)` has no side effects. It throws `UsageError`, or `CliExit` when the help or the version is requested.
+
+### Options
+
+Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and a key of one letter is a short option such as `-c`. Values can be given as `--name value`, `--name=value`, `-n value`, `-nvalue`, and `-n=value`, and short booleans can be combined as in `-abc`.
+
+| Property         | Meaning                                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `type`           | `'boolean'`, `'string'`, or `'number'`                                                                   |
+| `alias`          | Other names, given as one string or an array                                                             |
+| `required`       | Reports an error when the option is missing                                                              |
+| `default`        | Value when the option is not given                                                                       |
+| `choices`        | Allowed values                                                                                           |
+| `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed |
+| `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option              |
+| `once`           | Rejects a second occurrence. Otherwise the last one wins                                                 |
+| `conflicts`      | Keys of options that cannot be given together with this one                                              |
+| `valueOptional`  | An occurrence without a value gives `true`                                                               |
+| `allowDashValue` | Accepts a value that starts with a dash                                                                  |
+| `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it   |
+| `hidden`         | Leaves the option out of the help                                                                        |
+| `placeholder`    | Name of the value in the help and in error messages                                                      |
+
+### Positionals
+
+Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, and `parse` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`.
+
+### Commands
+
+| Property                  | Meaning                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`                | Subcommands, which also accept the options of their parents                                                                            |
+| `defaultCommand`          | Name of the subcommand to select when the first word names none                                                                        |
+| `before`, `check`, `run`  | Called in this order. `before` of every parent runs first. A plain error thrown by `check` is a usage error                            |
+| `doubleDash`              | `'separate'` puts the arguments after `--` in `context.rest`. By default they are positionals                                          |
+| `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown` |
+| `optionsFirst`            | Treats everything from the first positional on as positionals                                                                          |
+| `detachedBooleans`        | Accepts `--flag true` and `--flag false`                                                                                               |
+| `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer                                                              |
+| `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                          |
+| `epilogue`                | Text at the end of the help                                                                                                            |
+
+## Migrating from yargs
+
+| yargs                                                   | @willbooster/args                                   |
+| ------------------------------------------------------- | --------------------------------------------------- |
+| `yargs(hideBin(process.argv)).options(o).strict().argv` | `parseOrExit({ name, options })`                    |
+| `.command({ command: 'run <file> [args..]', handler })` | `{ name: 'run', positionals: { file, args }, run }` |
+| `.command('$0 [paths..]', …)`                           | `positionals` and `run` of the parent command       |
+| `'dry-run': { … }`                                      | `dryRun: { … }`                                     |
+| `describe`, `demandOption`, `coerce`                    | `description`, `required`, `parse`                  |
+| `type: 'array'`                                         | `type: 'string', multiple: 'greedy'`                |
+| `.middleware(f)`, `.check(f)`                           | `before`, `check`                                   |
+| `argv._[0]`, `argv['--']`                               | `context.path[0]`, `context.rest`                   |
+| `parserConfiguration({ 'populate--': true })`           | `doubleDash: 'separate'`                            |
+| `.strict(false)`                                        | `unknownOptions: 'positional'` or `'separate'`      |
+| `InferredOptionTypes`, `ArgumentsCamelCase`             | `Args<typeof options, typeof positionals>`          |
+
+What changes for the users of the command:
+
+- An option without its value and a number that is not a number are errors. yargs passes an empty string or `NaN` on.
+- Values stay as they were typed. yargs turns the positional `1.0` into `1`.
+- The last of repeated options wins unless `multiple` is set. yargs makes an array of them.
+- `--no-x` works only for booleans, and `--flag false` needs `detachedBooleans`.
+- Options of a subcommand must follow its name.
+- Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
+- A usage error prints one line and a hint about `--help` instead of the whole help, and only the first problem.
+- `--version` exists only when `version` is set.
+
+## Migrating from commander
+
+| commander                                                           | @willbooster/args                                                                               |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `.option('-o, --out-dir <dir>', text, value)`                       | `outDir: { type: 'string', alias: 'o', placeholder: 'dir', description: text, default: value }` |
+| `.requiredOption(…)`, `.hideHelp()`, `.choices(…)`, `.conflicts(…)` | `required`, `hidden`, `choices`, `conflicts`                                                    |
+| `'--name [value]'`, `'--name <values...>'`                          | `valueOptional: true`, `multiple: 'greedy'`                                                     |
+| `'--no-color'`                                                      | `color: { type: 'boolean', negation: 'only' }`                                                  |
+| `.argument('<files...>')`                                           | `files: { type: 'string', required: true, variadic: true }`                                     |
+| `.command('x', { isDefault: true })`                                | `defaultCommand: 'x'`                                                                           |
+| `.passThroughOptions()`, `.allowUnknownOption()`                    | `optionsFirst: true`, `unknownOptions: 'positional'`                                            |
+| `command.error(message)`                                            | `throw new UsageError(message)`                                                                 |
+| `.exitOverride(f)`, `.showHelpAfterError(text)`                     | `onUsageError`                                                                                  |
+| `.addHelpText('after', text)`                                       | `epilogue: text`                                                                                |
+
+What changes for the users of the command:
+
+- An option does not take a value that starts with a dash, except a negative number, unless `allowDashValue` is set.
+- Booleans also accept `--no-x`, `--x=true`, and `--x=false`. Set `negation: 'forbid'` to reject `--no-x`.
+- `--outDir` is accepted as well as `--out-dir`.
+- Words after `--` never select a command.
+- There is no `help` command, and an unknown name brings no suggestion.

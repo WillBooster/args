@@ -1,0 +1,367 @@
+import { CliExit, UsageError } from './errors.js';
+import { flagLabel, renderHelp } from './help.js';
+import {
+  createScope,
+  enterCommand,
+  type Flag,
+  hasPositionals,
+  inherited,
+  inheritedFrom,
+  isRunnable,
+  type Scope,
+} from './scope.js';
+import type { ArgsOf, Command, Context, Option, Positional } from './types.js';
+
+export interface ParseResult<C extends Command = Command> extends Context {
+  /** The selected command. */
+  command: Command;
+  /** Typed for the root command, so only partially known when a subcommand can be selected. */
+  args: C extends { commands: readonly Command[] } ? Partial<ArgsOf<C>> & Record<string, unknown> : ArgsOf<C>;
+}
+
+export interface Selection extends Context {
+  args: Record<string, unknown>;
+  scope: Scope;
+}
+
+/**
+ * Parses the arguments without running anything.
+ *
+ * @throws {UsageError} when the arguments are wrong.
+ * @throws {CliExit} with exit code 0 and the text to print as its message, when the help or the version is requested.
+ */
+export function parse<const C extends Command>(command: C, argv: readonly string[]): ParseResult<C> {
+  const { scope, ...result } = select(command, argv);
+  return { ...result, command: scope.command } as ParseResult<C>;
+}
+
+export function select(command: Command, argv: readonly string[]): Selection {
+  const parser = new Parser(command);
+  try {
+    return parser.parse(argv);
+  } catch (error) {
+    throw reportable(parser.scope, error);
+  }
+}
+
+/** Completes a usage error with what the selected command says about usage errors. */
+export function reportable(scope: Scope, error: unknown): unknown {
+  if (error instanceof UsageError) {
+    error.footer ??= `Run '${scope.path.map(({ name }) => name).join(' ')} --help' for usage.`;
+    inheritedFrom(scope, 'onUsageError')?.onUsageError?.(error);
+  }
+  return error;
+}
+
+type ValuedOption = Exclude<Option, { type: 'boolean' }>;
+
+class Parser {
+  scope: Scope;
+  /** The help must be printed even when the rest of the command line is wrong, so an error waits until the end. */
+  private firstError: UsageError | undefined;
+  private request: 'help' | 'version' | undefined;
+  private readonly values = new Map<string, unknown>();
+  private readonly words: string[] = [];
+  private rest: readonly string[] = [];
+  private readonly unknown: string[] = [];
+
+  constructor(root: Command) {
+    this.scope = createScope(root);
+  }
+
+  parse(argv: readonly string[]): Selection {
+    for (let index = 0; index < argv.length;) {
+      const token = argv[index]!;
+      if (this.scope.command.optionsFirst && this.words.length > 0) {
+        this.words.push(...argv.slice(index));
+        break;
+      }
+      if (token === '--') {
+        this.enterDefaultCommand();
+        const remaining = argv.slice(index + 1);
+        if (inherited(this.scope, 'doubleDash') === 'separate') this.rest = remaining;
+        else this.words.push(...remaining);
+        break;
+      }
+      index += this.takeToken(token, argv, index);
+    }
+    return this.finish();
+  }
+
+  private finish(): Selection {
+    if (this.request === 'help') throw new CliExit(renderHelp(this.scope));
+    if (this.request === 'version') throw new CliExit(`${inherited(this.scope, 'version')}\n`);
+
+    this.enterDefaultCommand();
+    const { command, options, path } = this.scope;
+    if (!isRunnable(command)) this.fail(`missing command for '${command.name}'`);
+    const positionals = this.assignWords();
+    for (const [key, option] of options) this.completeOption(key, option);
+    for (const [key, positional] of positionals) this.completePositional(key, positional);
+    if (this.firstError) throw this.firstError;
+    this.applyDefaults([...options, ...positionals]);
+
+    return {
+      args: Object.fromEntries(this.values),
+      path: path.slice(1).map(({ name }) => name),
+      rest: this.rest,
+      scope: this.scope,
+      unknown: this.unknown,
+    };
+  }
+
+  /** This and the methods it calls return how many arguments they consumed. */
+  private takeToken(token: string, argv: readonly string[], index: number): number {
+    if (isWord(token)) {
+      this.takeWord(token);
+      return 1;
+    }
+    return token.startsWith('--') ? this.takeLongOption(token, argv, index) : this.takeCluster(token, argv, index);
+  }
+
+  private takeWord(word: string): void {
+    const { command } = this.scope;
+    if (this.words.length === 0 && command.commands) {
+      const child = command.commands.find(({ name, aliases }) => name === word || aliases?.includes(word));
+      if (child) {
+        this.scope = enterCommand(this.scope, child);
+        return;
+      }
+      if (this.enterDefaultCommand()) {
+        this.takeWord(word);
+        return;
+      }
+      if (!hasPositionals(command)) {
+        this.fail(`unknown command ${quote(word)}`);
+        return;
+      }
+    }
+    this.words.push(word);
+  }
+
+  private takeLongOption(token: string, argv: readonly string[], index: number): number {
+    const equals = token.indexOf('=');
+    const name = equals === -1 ? token : token.slice(0, equals);
+    const flag = this.findFlag(name);
+    if (flag) return this.takeOption(flag, equals === -1 ? undefined : token.slice(equals + 1), argv, index);
+    return this.takeUnknownOption(name, token, argv, index);
+  }
+
+  private takeCluster(token: string, argv: readonly string[], index: number): number {
+    for (let position = 1; position < token.length;) {
+      const letter = String.fromCodePoint(token.codePointAt(position)!);
+      const name = `-${letter}`;
+      const following = token.slice(position + letter.length);
+      const flag = this.findFlag(name);
+      if (!flag) {
+        return this.takeUnknownOption(name, `-${token.slice(position)}`, argv, index);
+      }
+      if (flag.option.type !== 'boolean' || following === '' || following.startsWith('=')) {
+        const inline = following === '' ? undefined : following.startsWith('=') ? following.slice(1) : following;
+        return this.takeOption(flag, inline, argv, index);
+      }
+      this.values.set(flag.key, true);
+      position += letter.length;
+    }
+    return 1;
+  }
+
+  /** Finds the option, or records the request when the name is that of a built-in option. */
+  private findFlag(name: string): Flag | undefined {
+    const flag = this.scope.flags.get(name);
+    if (flag) return flag;
+
+    if (name === '--help' || name === '-h') {
+      this.request = 'help';
+      return undefined;
+    }
+    const versionAlias = inherited(this.scope, 'versionAlias');
+    if (
+      inherited(this.scope, 'version') !== undefined &&
+      (name === '--version' || (versionAlias && name === `-${versionAlias}`))
+    ) {
+      this.request ??= 'version';
+      return undefined;
+    }
+    return !this.request && this.enterDefaultCommand() ? this.findFlag(name) : undefined;
+  }
+
+  private takeUnknownOption(name: string, token: string, argv: readonly string[], index: number): number {
+    // The name may be that of the help, after which nothing but the selected command matters.
+    if (this.request) return 1;
+
+    const handling = inherited(this.scope, 'unknownOptions');
+    if (handling === 'separate') {
+      const following = argv[index + 1];
+      const hasValue =
+        following !== undefined && isWord(following) && !token.includes('=') && !name.startsWith('--no-');
+      const taken = hasValue ? [token, following] : [token];
+      this.unknown.push(...taken);
+      return taken.length;
+    }
+    if (handling === 'positional') this.words.push(token);
+    else this.fail(`unknown option ${quote(name)}`);
+    return 1;
+  }
+
+  private takeOption(flag: Flag, inline: string | undefined, argv: readonly string[], index: number): number {
+    const { key, option } = flag;
+    return option.type === 'boolean'
+      ? this.takeBoolean(flag, inline, argv[index + 1])
+      : this.takeValue(key, option, inline, argv, index);
+  }
+
+  private takeBoolean({ key, negated, option }: Flag, inline: string | undefined, following?: string): number {
+    const detached =
+      inline === undefined && !negated && isBooleanLiteral(following) && inherited(this.scope, 'detachedBooleans');
+    const literal = detached ? following : inline;
+    if (literal === undefined) this.values.set(key, !negated);
+    else if (!negated && isBooleanLiteral(literal)) this.values.set(key, literal === 'true');
+    else this.fail(`option '${flagLabel(key, option)}' does not take the value ${quote(literal)}`);
+    return detached ? 2 : 1;
+  }
+
+  private takeValue(
+    key: string,
+    option: ValuedOption,
+    inline: string | undefined,
+    argv: readonly string[],
+    index: number
+  ): number {
+    let next = index + 1;
+    if (option.once && this.values.has(key)) this.fail(`option '${flagLabel(key, option)}' cannot be repeated`);
+    if (inline !== undefined) {
+      this.storeOption(key, option, inline);
+    } else if (next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {
+      this.storeOption(key, option, argv[next++]!);
+    } else if (option.valueOptional) {
+      this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
+    } else {
+      this.fail(`option '${flagLabel(key, option)}' argument missing`);
+    }
+    if (option.multiple === 'greedy') {
+      while (next < argv.length && isWord(argv[next]!)) this.storeOption(key, option, argv[next++]!);
+    }
+    return next - index;
+  }
+
+  private storeOption(key: string, option: ValuedOption, value: string): void {
+    const label = (): string => `option '${flagLabel(key, option)}' argument`;
+    if (!option.multiple) {
+      this.values.set(key, this.convert(option, value, this.values.get(key), label));
+      return;
+    }
+    const list = (this.values.get(key) as unknown[] | undefined) ?? [];
+    list.push(this.convert(option, value, list.at(-1), label));
+    this.values.set(key, list);
+  }
+
+  private convert(
+    definition: Positional | ValuedOption,
+    value: string,
+    previous: unknown,
+    label: () => string
+  ): unknown {
+    const invalid = (reason: string): void => this.fail(`${label()} ${quote(value)} is invalid. ${reason}`);
+    if (definition.type === 'number') {
+      const number = toNumber(value);
+      if (number === undefined) invalid('Expected a number.');
+      return number;
+    }
+    if (definition.choices && !definition.choices.includes(value)) {
+      invalid(`Allowed choices are ${definition.choices.join(', ')}.`);
+      return value;
+    }
+    if (!definition.parse) return value;
+    try {
+      return definition.parse(value, previous);
+    } catch (error) {
+      invalid(error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
+  }
+
+  private assignWords(): [string, Positional][] {
+    const { command } = this.scope;
+    const positionals = Object.entries(command.positionals ?? {});
+    const words = [...this.words];
+    for (const [key, positional] of positionals) {
+      const label = (): string => `argument '${key}' value`;
+      if (positional.variadic) {
+        const list = (this.values.get(key) as unknown[] | undefined) ?? [];
+        for (const word of words.splice(0)) list.push(this.convert(positional, word, list.at(-1), label));
+        if (list.length > 0) this.values.set(key, list);
+      } else if (words.length > 0 && !this.values.has(key)) {
+        this.values.set(key, this.convert(positional, words.shift()!, undefined, label));
+      }
+    }
+    if (words.length > 0) {
+      const limit = this.words.length - words.length;
+      this.fail(
+        `too many arguments for '${command.name}'. Expected ${limit} argument${limit === 1 ? '' : 's'} but got ${this.words.length}: ${this.words.map(escapeControls).join(', ')}.`
+      );
+    }
+    return positionals;
+  }
+
+  private applyDefaults(definitions: readonly [string, Option | Positional][]): void {
+    for (const [key, definition] of definitions) {
+      if (this.values.has(key)) continue;
+      if (definition.default !== undefined) {
+        this.values.set(key, Array.isArray(definition.default) ? [...definition.default] : definition.default);
+      } else if ('negation' in definition && definition.negation === 'only') this.values.set(key, true);
+      else if ('variadic' in definition && definition.variadic) this.values.set(key, []);
+    }
+  }
+
+  private completeOption(key: string, option: Option): void {
+    if (this.values.has(key)) {
+      const conflict = option.conflicts?.find((other) => this.values.has(other));
+      const other = conflict === undefined ? undefined : this.scope.options.get(conflict);
+      if (other) {
+        this.fail(`option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict!, other)}'`);
+      }
+      return;
+    }
+    if (option.required) this.fail(`required option '${flagLabel(key, option)}' not specified`);
+  }
+
+  private completePositional(key: string, positional: Positional): void {
+    if (positional.required && !this.values.has(key)) this.fail(`missing required argument '${key}'`);
+  }
+
+  private enterDefaultCommand(): boolean {
+    const { command } = this.scope;
+    const child = command.commands?.find(({ name }) => name === command.defaultCommand);
+    if (!child || this.words.length > 0) return false;
+    this.scope = enterCommand(this.scope, child);
+    return true;
+  }
+
+  private fail(message: string): void {
+    this.firstError ??= new UsageError(message);
+  }
+}
+
+/** Whether the argument is a value rather than an option: `-` and negative numbers are values. */
+function isWord(token: string): boolean {
+  return !token.startsWith('-') || token === '-' || toNumber(token) !== undefined;
+}
+
+function isBooleanLiteral(text: string | undefined): boolean {
+  return text === 'true' || text === 'false';
+}
+
+function toNumber(text: string): number | undefined {
+  const number = text.trim() === '' ? Number.NaN : Number(text);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+/** Arguments can hold escape sequences that would control the terminal. */
+function escapeControls(text: string): string {
+  return text.replaceAll(/\p{Cc}/gu, (character) => `\\x${character.codePointAt(0)!.toString(16).padStart(2, '0')}`);
+}
+
+function quote(text: string): string {
+  return `'${escapeControls(text)}'`;
+}
