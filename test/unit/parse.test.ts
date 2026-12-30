@@ -225,6 +225,41 @@ describe('forwarding', () => {
     }
   });
 
+  test('takes an inline value only from the same argument', () => {
+    const command = {
+      name: 'cli',
+      options: { progress: { type: 'string', alias: 'p', placeholder: 'port', valueOptional: 'inline' } },
+      positionals: { target: { type: 'string' } },
+    } as const;
+
+    for (const [argv, args] of [
+      [['--progress', 'app'], { progress: true, target: 'app' }],
+      [['--progress=80', 'app'], { progress: '80', target: 'app' }],
+      [['-p', 'app'], { progress: true, target: 'app' }],
+      [['-p80', 'app'], { progress: '80', target: 'app' }],
+      [['app', '--progress'], { progress: true, target: 'app' }],
+    ] as const) {
+      expect(parse(command, argv).args).toEqual(args);
+    }
+    expect(() => parse(command, ['--help'])).toThrow('-p, --progress[=<port>]');
+  });
+
+  test('keeps secret values out of the help and the errors', () => {
+    const command = {
+      name: 'cli',
+      options: {
+        keys: { type: 'string', secret: true, default: 'hidden-default', parse: quoteInError },
+        pin: { type: 'number', secret: true },
+        plain: { type: 'string', parse: quoteInError },
+      },
+    } as const;
+
+    expect(() => parse(command, ['--keys', 'hunter2'])).toThrow(/^option '--keys <string>' argument is invalid\.$/);
+    expect(() => parse(command, ['--pin', 'hunter2'])).toThrow(/^option '--pin <number>' argument is invalid\.$/);
+    expect(() => parse(command, ['--plain', 'x'])).toThrow("argument 'x' is invalid. Cannot read x.");
+    expect(() => parse(command, ['--help'])).toThrow(/--keys <string>\n/);
+  });
+
   test('requires a known command in a group with empty positionals', () => {
     const group = { name: 'cli', positionals: {}, commands: [{ name: 'a', run: () => {} }] };
 
@@ -404,4 +439,8 @@ function request(command: Command, argv: string[]): string {
     throw error;
   }
   throw new Error('Nothing was requested.');
+}
+
+function quoteInError(value: string): string {
+  throw new Error(`Cannot read ${value}.`);
 }

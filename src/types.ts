@@ -28,14 +28,22 @@ interface ValueOption extends CommonOption {
    * next option or `--`. The values given replace the default.
    */
   multiple?: boolean | 'greedy';
-  /** Makes the value optional: an occurrence without a value yields `true`. */
-  valueOptional?: boolean;
+  /**
+   * Makes the value optional: an occurrence without a value yields `true`. With `'inline'`, only `--name=value`,
+   * `-n=value`, and `-nvalue` give a value, so that a positional can follow the option.
+   */
+  valueOptional?: boolean | 'inline';
   /** Takes the next argument as the value even when it starts with a dash, instead of reporting a missing value. */
   allowDashValue?: boolean;
   /** Rejects a second occurrence, instead of letting the last one win. */
   once?: boolean;
   /** Name of the value in the help and in error messages. */
   placeholder?: string;
+  /**
+   * Keeps the value and the default out of the help and the error messages. The message that `parse` throws is left out
+   * too, because it can quote the value.
+   */
+  secret?: boolean;
 }
 
 interface StringValue {
@@ -161,7 +169,7 @@ type OptionValue<D> = D extends { type: 'boolean' }
 
 type PositionalValue<D> = D extends { variadic: true } ? Scalar<D>[] : Scalar<D> | DefaultValue<D>;
 
-type Occurrence<D> = Scalar<D> | (D extends { valueOptional: true } ? true : never);
+type Occurrence<D> = Scalar<D> | (D extends { valueOptional: true | 'inline' } ? true : never);
 
 type Scalar<D> = D extends { type: 'number' }
   ? number

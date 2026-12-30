@@ -16,6 +16,7 @@ test('infers the arguments from the definitions', () => {
       include: { type: 'string', multiple: 'greedy' },
       ignore: { type: 'string', multiple: true, default: ['.git'] },
       endpoint: { type: 'string', valueOptional: true },
+      progress: { type: 'string', valueOptional: 'inline' },
       since: { type: 'string', parse: (value) => new Date(value) },
     },
     positionals: {
@@ -38,6 +39,7 @@ test('infers the arguments from the definitions', () => {
     include?: string[];
     ignore: string[];
     endpoint?: string | true;
+    progress?: string | true;
     since?: Date;
     target: string;
     pid?: number;

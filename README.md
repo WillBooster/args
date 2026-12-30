@@ -52,29 +52,46 @@ Write `options` and `positionals` before the functions of a command, so that Typ
 
 Two functions parse without running a command:
 
-- `parseOrExit(command)` returns the arguments of a command without subcommands, and prints and exits as `runCli` does.
-- `parse(command, argv)` has no side effects. It throws `UsageError`, or `CliExit` when the help or the version is requested.
+- `parseOrExit(command)` returns the arguments of a command without subcommands, and prints and exits as `runCli` does. It calls `check`, which must be synchronous, but neither `before` nor `run`.
+- `parse(command, argv)` has no side effects. It throws `UsageError`, or `CliExit` when the help or the version is requested. It calls no function of the command but `onUsageError` and the `parse` of a value.
 
 ### Options
 
 Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and a key of one letter is a short option such as `-c`. Values can be given as `--name value`, `--name=value`, `-n value`, `-nvalue`, and `-n=value`, and short booleans can be combined as in `-abc`.
 
-| Property         | Meaning                                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `type`           | `'boolean'`, `'string'`, or `'number'`                                                                   |
-| `alias`          | Other names, given as one string or an array                                                             |
-| `required`       | Reports an error when the option is missing                                                              |
-| `default`        | Value when the option is not given                                                                       |
-| `choices`        | Allowed values                                                                                           |
-| `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed |
-| `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option              |
-| `once`           | Rejects a second occurrence. Otherwise the last one wins                                                 |
-| `conflicts`      | Keys of options that cannot be given together with this one                                              |
-| `valueOptional`  | An occurrence without a value gives `true`                                                               |
-| `allowDashValue` | Accepts a value that starts with a dash                                                                  |
-| `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it   |
-| `hidden`         | Leaves the option out of the help                                                                        |
-| `placeholder`    | Name of the value in the help and in error messages                                                      |
+| Property         | Meaning                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `type`           | `'boolean'`, `'string'`, or `'number'`                                                                               |
+| `alias`          | Other names, given as one string or an array                                                                         |
+| `required`       | Reports an error when the option is missing                                                                          |
+| `default`        | Value when the option is not given                                                                                   |
+| `choices`        | Allowed values                                                                                                       |
+| `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed             |
+| `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option                          |
+| `once`           | Rejects a second occurrence. Otherwise the last one wins                                                             |
+| `conflicts`      | Keys of options that cannot be given together with this one                                                          |
+| `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
+| `allowDashValue` | Accepts a value that starts with a dash                                                                              |
+| `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it               |
+| `hidden`         | Leaves the option out of the help                                                                                    |
+| `placeholder`    | Name of the value in the help and in error messages                                                                  |
+| `secret`         | Keeps the value, the default, and the message of `parse` out of the help and error messages                          |
+
+Options that several commands or packages share are a constant, whose arguments `Args` types:
+
+```ts
+export const environmentOptions = {
+  environment: { type: 'string', description: 'Environment to load' },
+  quiet: { type: 'boolean' },
+} as const satisfies Options;
+export type EnvironmentArgs = Args<typeof environmentOptions>;
+
+const start = defineCommand({
+  name: 'start',
+  options: { ...environmentOptions, port: { type: 'number', default: 3000 } },
+  run: (args) => loadEnvironment(args), // takes EnvironmentArgs
+});
+```
 
 ### Positionals
 
@@ -94,6 +111,10 @@ Positionals are filled in the order of their keys. They accept `type`, `required
 | `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive              |
 | `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                          |
 | `epilogue`                | Text at the end of the help                                                                                                            |
+
+### Tests
+
+Test the arguments with `parse`, and the output and the exit code with a child process. `runCli` ends the process on a usage error, so a test that calls it in its own process needs an `onUsageError` that throws another error.
 
 ## Migrating from yargs
 

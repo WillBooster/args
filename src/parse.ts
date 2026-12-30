@@ -232,7 +232,11 @@ class Parser {
     if (option.once && this.values.has(key)) this.fail(`option '${flagLabel(key, option)}' cannot be repeated`);
     if (inline !== undefined) {
       this.storeOption(key, option, inline);
-    } else if (next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {
+    } else if (
+      option.valueOptional !== 'inline' &&
+      next < argv.length &&
+      (option.allowDashValue || isWord(argv[next]!))
+    ) {
       this.storeOption(key, option, argv[next++]!);
     } else if (option.valueOptional) {
       this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
@@ -262,7 +266,9 @@ class Parser {
     previous: unknown,
     label: () => string
   ): unknown {
-    const invalid = (reason: string): void => this.fail(`${label()} ${quote(value)} is invalid. ${reason}`);
+    const secret = 'secret' in definition && definition.secret;
+    const invalid = (reason: string): void =>
+      this.fail(secret ? `${label()} is invalid.` : `${label()} ${quote(value)} is invalid. ${reason}`);
     if (definition.type === 'number') {
       const number = toNumber(value);
       if (number === undefined) invalid('Expected a number.');

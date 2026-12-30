@@ -58,6 +58,7 @@ export function flagLabel(key: string, option: Option): string {
   if (option.type === 'boolean') return flags;
 
   const value = `${option.placeholder ?? option.type}${option.multiple === 'greedy' ? '...' : ''}`;
+  if (option.valueOptional === 'inline') return `${flags}[=<${value}>]`;
   return option.valueOptional ? `${flags} [${value}]` : `${flags} <${value}>`;
 }
 
@@ -66,7 +67,9 @@ function describe(definition: Option | Positional): string {
     definition.required && 'required',
     'multiple' in definition && definition.multiple === true && 'repeatable',
     'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
-    definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
+    definition.default !== undefined &&
+      !('secret' in definition && definition.secret) &&
+      `default: ${JSON.stringify(definition.default)}`,
   ].filter(Boolean);
   return [definition.description, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
 }
