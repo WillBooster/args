@@ -45,7 +45,7 @@ export function canHoldSecret({ command, path }: Scope, firstUnnamed: Command = 
 
 function declaresSecret({ options = {}, positionals = {} }: Command): boolean {
   return [...Object.values(options), ...Object.values(positionals)].some(
-    (definition) => definition.type !== 'boolean' && definition.secret
+    (definition) => 'secret' in definition && definition.secret
   );
 }
 
