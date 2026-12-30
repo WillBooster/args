@@ -264,8 +264,10 @@ describe('forwarding', () => {
     } as const;
 
     expect(() => parse(command, ['--keys', 'hunter2'])).toThrow(/^option '--keys <string>' argument is invalid\.$/);
-    expect(() => parse(command, ['--pin', 'hunter2'])).toThrow(/^option '--pin <number>' argument is invalid\.$/);
-    expect(() => parse(command, ['--plain', 'x'])).toThrow("argument 'x' is invalid. Cannot read x.");
+    expect(() => parse(command, ['--pin', 'hunter2'])).toThrow(
+      /^option '--pin <number>' argument is invalid\. Expected a number\.$/
+    );
+    expect(() => parse(command, ['--plain', 'x'])).toThrow(/^option '--plain <string>' argument is invalid\.$/);
     expect(() => parse(command, ['--token', 'x'])).toThrow(/^option '--token <string>' argument is invalid\.$/);
     expect(() => parse(command, ['--help'])).toThrow(/^(?!.*hidden).*--keys <string>\n/s);
   });

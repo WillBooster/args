@@ -32,6 +32,23 @@ export function inheritedFrom(scope: Scope, key: keyof Command): Command | undef
   return scope.path.findLast((command) => command[key] !== undefined);
 }
 
+/**
+ * Whether the command line can hold a secret: one of the selected command, of its parents, or of a subcommand whose name
+ * can be missing or misspelled. Those are below the selected command, or below the parent that chose its default command.
+ */
+export function canHoldSecret({ command, path }: Scope, firstUnnamed: Command = command): boolean {
+  // The loop also visits what it adds. A set ends it when command lists contain each other.
+  const reachable = new Set([firstUnnamed]);
+  for (const { commands = [] } of reachable) for (const child of commands) reachable.add(child);
+  return [...path, ...reachable].some(declaresSecret);
+}
+
+function declaresSecret({ options = {}, positionals = {} }: Command): boolean {
+  return [...Object.values(options), ...Object.values(positionals)].some(
+    (definition) => 'secret' in definition && definition.secret
+  );
+}
+
 export function isRunnable(command: Command): boolean {
   return !command.commands || command.run !== undefined || hasPositionals(command);
 }
