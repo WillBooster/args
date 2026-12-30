@@ -116,7 +116,7 @@ function defaultHelpInvocation(scope: Scope, child: Command, parentPath: string)
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
   if (mode === 'positional') return 'unknown options kept as positionals';
   if (mode === 'separate') {
-    return `unknown options${before} forwarded (consuming a following word as value unless = or --no-)`;
+    return `unknown options${before} forwarded (consuming a following word as value unless =, --no-, or a valued built-in)`;
   }
   return false;
 }
@@ -124,10 +124,11 @@ function describeUnknownOptions(mode: Command['unknownOptions'], before: string)
 function describe(definition: Option | Positional, compactScope?: Scope): string {
   const secret = 'secret' in definition && definition.secret;
   const conflicts = compactScope ? visibleConflicts(definition, compactScope) : [];
+  const once = 'once' in definition && Boolean(definition.once);
   const notes = [
     definition.required && 'required',
-    'multiple' in definition && definition.multiple === true && 'repeatable',
-    compactScope && 'once' in definition && definition.once && 'once',
+    'multiple' in definition && definition.multiple === true && !(compactScope && once) && 'repeatable',
+    compactScope && once && 'once',
     compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
     compactScope && 'allowDashValue' in definition && definition.allowDashValue && 'allow-dash',
     !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
