@@ -154,7 +154,9 @@ class Parser {
       const name = `-${letter}`;
       const following = token.slice(position + letter.length);
       const inline = following === '' ? undefined : following.replace(/^=/u, '');
-      const flag = this.findFlag(name, this.startsWithLetterOption(following) ? undefined : inline);
+      // Scanning the rest at every letter of a long cluster would take quadratic time.
+      const endsCluster = !this.scope.flags.has(name);
+      const flag = this.findFlag(name, endsCluster && this.isCluster(following) ? undefined : inline);
       if (!flag) {
         return this.takeUnknownOption(name, `-${token.slice(position)}`, inline, argv, index);
       }
@@ -167,9 +169,14 @@ class Parser {
     return 1;
   }
 
-  private startsWithLetterOption(text: string): boolean {
-    const name = `-${String.fromCodePoint(text.codePointAt(0) ?? 0)}`;
-    return this.scope.flags.has(name) || this.builtInRequest(name) !== undefined;
+  /** Whether the text consists of letters of options, of which the last can take the rest as its value. */
+  private isCluster(text: string): boolean {
+    for (const letter of text) {
+      const flag = this.scope.flags.get(`-${letter}`);
+      if (flag && flag.option.type !== 'boolean') return true;
+      if (!flag && !this.builtInRequest(`-${letter}`)) return false;
+    }
+    return true;
   }
 
   /**
@@ -205,19 +212,23 @@ class Parser {
     // The name may be that of the help, after which nothing but the selected command matters.
     if (this.request) return 1;
 
+    const isBuiltInWithValue = inline !== undefined && this.builtInRequest(name) !== undefined;
     const handling = inherited(this.scope, 'unknownOptions');
     if (handling === 'separate') {
       const following = argv[index + 1];
       const hasValue =
-        following !== undefined && isWord(following) && !token.includes('=') && !name.startsWith('--no-');
+        following !== undefined &&
+        isWord(following) &&
+        !isBuiltInWithValue &&
+        !token.includes('=') &&
+        !name.startsWith('--no-');
       const taken = hasValue ? [token, following] : [token];
       this.unknown.push(...taken);
       return taken.length;
     }
     if (handling === 'positional') this.words.push(token);
-    else if (inline !== undefined && this.builtInRequest(name)) {
-      this.fail(`option '${name}' does not take the value ${quote(inline)}`);
-    } else this.fail(`unknown option ${quote(name)}`);
+    else if (isBuiltInWithValue) this.fail(`option '${name}' does not take the value ${quote(inline)}`);
+    else this.fail(`unknown option ${quote(name)}`);
     return 1;
   }
 

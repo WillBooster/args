@@ -351,7 +351,7 @@ describe('commands', () => {
   });
 
   test('rejects a value of the built-in options instead of skipping the command', () => {
-    const options = { all: { type: 'boolean', alias: 'a' } } as const;
+    const options = { all: { type: 'boolean', alias: 'a' }, force: { type: 'boolean', alias: 'f' } } as const;
     const command = { name: 'cli', version: '1.2.3', versionAlias: 'v', options };
 
     for (const [token, name, value] of [
@@ -385,12 +385,12 @@ describe('commands', () => {
       version: '1.2.3',
       positionals: { args: { type: 'string', variadic: true } },
     } as const;
-    const argv = ['--help=all', 'x', '--version=2', '-h=1'];
+    const argv = ['--help=all', 'x', '--version=2', '-h1'];
 
     expect(parse({ ...command, unknownOptions: 'positional' }, argv).args).toEqual({ args: argv });
-    expect(parse({ ...command, unknownOptions: 'separate' }, argv)).toMatchObject({
-      args: { args: ['x'] },
-      unknown: ['--help=all', '--version=2', '-h=1'],
+    expect(parse({ ...command, unknownOptions: 'separate' }, [...argv, 'y'])).toMatchObject({
+      args: { args: ['x', 'y'] },
+      unknown: ['--help=all', '--version=2', '-h1'],
     });
     expect(request({ ...command, unknownOptions: 'positional' }, ['x', '--help'])).toMatch(/^Usage: cli/u);
   });
