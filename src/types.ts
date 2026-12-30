@@ -15,9 +15,9 @@ export interface BooleanOption extends CommonOption {
   default?: boolean;
   required?: boolean;
   /**
-   * Whether `--no-name` is accepted: `'allow'` (default), `'forbid'`, which rejects the value `false` too, so that no
-   * later argument can turn the option off, or `'only'`, which accepts nothing but `--no-name` and makes the value `true`
-   * when it is absent.
+   * Whether `--no-name` is accepted: `'allow'` (default), `'forbid'`, which rejects the value `false` too, or
+   * `'only'`, which accepts nothing but `--no-name` and makes the value `true` when it is absent. A subcommand that
+   * defines the option again replaces this setting.
    */
   negation?: 'allow' | 'forbid' | 'only';
 }
@@ -130,7 +130,10 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
   doubleDash?: 'positional' | 'separate';
   /** Takes everything from the first positional on, options and `--` included, as positionals. */
   optionsFirst?: boolean;
-  /** Lets a boolean option take a following `true` or `false`, as in `--flag false`. Subcommands inherit it. */
+  /**
+   * Lets a boolean option take a following `true` or `false`, as in `--flag false`, which is an error when the option
+   * forbids its negation. Subcommands inherit it.
+   */
   detachedBooleans?: boolean;
   /** Runs after parsing and before `check` and `run`, also when a subcommand is selected. */
   before?(args: Args<O, P>, context: Context): void | Promise<void>;
