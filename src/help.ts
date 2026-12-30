@@ -1,4 +1,4 @@
-import { aliasesOf, enterCommand, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -81,7 +81,9 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 function renderParsingRules(scope: Scope): string {
   const { command } = scope;
   if (!isRunnable(command)) {
-    return command.defaultCommand === undefined ? '' : defaultHelpHint(scope, command.defaultCommand);
+    return command.defaultCommand === undefined
+      ? ''
+      : `Parsing: see help for default command '${command.defaultCommand}' for its options and parsing rules`;
   }
   const optionsFirst = Boolean(command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
@@ -92,25 +94,6 @@ function renderParsingRules(scope: Scope): string {
     inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
-}
-
-function defaultHelpHint(scope: Scope, defaultName: string): string {
-  const child = scope.command.commands?.find(({ name }) => name === defaultName);
-  const parentPath = scope.path.map(({ name }) => name).join(' ');
-  const invocation = child ? defaultHelpInvocation(scope, child, parentPath) : undefined;
-  return invocation
-    ? `Parsing: see '${invocation}' for default command options and parsing rules`
-    : `Parsing: default command '${defaultName}' defines its own options and parsing rules`;
-}
-
-function defaultHelpInvocation(scope: Scope, child: Command, parentPath: string): string | undefined {
-  const childScope = enterCommand(scope, child);
-  const childPath = `${parentPath} ${child.name}`;
-  if (!childScope.flags.has('--help')) return `${childPath} --help`;
-  if (!childScope.flags.has('-h')) return `${childPath} -h`;
-  if (!scope.flags.has('--help')) return `${parentPath} --help ${child.name}`;
-  if (!scope.flags.has('-h')) return `${parentPath} -h ${child.name}`;
-  return undefined;
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
