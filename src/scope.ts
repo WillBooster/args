@@ -37,11 +37,10 @@ export function inheritedFrom(scope: Scope, key: keyof Command): Command | undef
  * can be missing or misspelled. Those are below the selected command, or below the parent that chose its default command.
  */
 export function canHoldSecret({ command, path }: Scope, firstUnnamed: Command = command): boolean {
-  return path.some(declaresSecret) || hasSecretBelow(firstUnnamed);
-}
-
-function hasSecretBelow({ commands = [] }: Command): boolean {
-  return commands.some((command) => declaresSecret(command) || hasSecretBelow(command));
+  // The loop also visits what it adds. A set ends it when command lists contain each other.
+  const reachable = new Set([firstUnnamed]);
+  for (const { commands = [] } of reachable) for (const child of commands) reachable.add(child);
+  return [...path, ...reachable].some(declaresSecret);
 }
 
 function declaresSecret({ options = {}, positionals = {} }: Command): boolean {
