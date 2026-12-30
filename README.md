@@ -75,7 +75,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `negation`       | For booleans: `'allow'` (default) also accepts `--no-x`, `'forbid'` does not, `'only'` accepts only it               |
 | `hidden`         | Leaves the option out of the help                                                                                    |
 | `placeholder`    | Name of the value in the help and in error messages                                                                  |
-| `secret`         | Keeps the value, the default, and the message of `parse` out of the help and error messages                          |
+| `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages             |
 
 Options that several commands or packages share are a constant, whose arguments `Args` types:
 

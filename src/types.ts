@@ -40,8 +40,8 @@ interface ValueOption extends CommonOption {
   /** Name of the value in the help and in error messages. */
   placeholder?: string;
   /**
-   * Keeps the value and the default out of the help and the error messages. The message that `parse` throws is left out
-   * too, because it can quote the value.
+   * Keeps the value, the default, and the choices out of the help and the error messages. The message that `parse` throws
+   * is left out too, because it can quote the value.
    */
   secret?: boolean;
 }
