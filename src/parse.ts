@@ -4,12 +4,14 @@ import {
   canBeRepeated,
   canHoldSecret,
   createScope,
+  definitionOf,
   enterCommand,
   type Flag,
   hasPositionals,
   inherited,
   inheritedFrom,
   isRunnable,
+  readsAlike,
   type Scope,
 } from './scope.js';
 import type { ArgsOf, Command, Context, Option, Options, Positional, Positionals } from './types.js';
@@ -65,12 +67,19 @@ export function reportable(scope: Scope, error: unknown): unknown {
 }
 
 type ValuedOption = Exclude<Option, { type: 'boolean' }>;
+type StringValued = Extract<Option | Positional, { type: 'string' }>;
 
 /**
  * Words an error. Text from the command line, even the name of an unknown option, may be in the message only when
  * `canQuote` is true, because a secret value can end up anywhere on a malformed command line.
  */
 type DescribeError = (canQuote: boolean) => string;
+
+/** What an option was given, `undefined` when its value was omitted, and the definition that read it. */
+interface Reading {
+  option: Option;
+  text: string | undefined;
+}
 
 class Parser {
   scope: Scope;
@@ -80,6 +89,8 @@ class Parser {
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
   private readonly values = new Map<string, unknown>();
+  /** By key. Whether the selected command accepts what its parents read is only known in the end. */
+  private readonly readings = new Map<string, Reading[]>();
   /** Keys of repeated options. Whether that is an error depends on the command that is selected in the end. */
   private readonly repeated = new Set<string>();
   private readonly words: string[] = [];
@@ -118,9 +129,11 @@ class Parser {
     this.enterDefaultCommand();
     const { command, options, path } = this.scope;
     if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
-    if (inherited(this.scope, 'repeatedOptions') === 'error') {
-      for (const key of this.repeated) {
-        if (!canBeRepeated(this.scope, key)) this.failForRepetition(key, options.get(key)!);
+    this.checkReadings();
+    const isStrict = inherited(this.scope, 'repeatedOptions') === 'error';
+    for (const key of this.repeated) {
+      if (options.get(key)?.once || (isStrict && !canBeRepeated(this.scope, key))) {
+        this.failForRepetition(key, options.get(key)!);
       }
     }
     const positionals = this.assignWords();
@@ -198,7 +211,7 @@ class Parser {
         return this.takeOption(flag, inline, argv, index);
       }
       this.checkRepetition(flag);
-      this.values.set(flag.key, true);
+      this.storeBoolean(flag.key, flag.option, true);
       position += letter.length;
     }
     return 1;
@@ -288,9 +301,9 @@ class Parser {
       inline === undefined && !negated && isBooleanLiteral(following) && inherited(this.scope, 'detachedBooleans');
     const literal = detached ? following : inline;
     const canBeFalse = !('negation' in option && option.negation === 'forbid');
-    if (literal === undefined) this.values.set(key, !negated);
+    if (literal === undefined) this.storeBoolean(key, option, !negated);
     else if (!negated && (literal === 'true' || (literal === 'false' && canBeFalse)))
-      this.values.set(key, literal === 'true');
+      this.storeBoolean(key, option, literal === 'true');
     else this.failForValue(flagLabel(key, option), literal);
     return detached ? 2 : 1;
   }
@@ -309,9 +322,10 @@ class Parser {
     } else if (!inlineOnly && next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {
       this.storeOption(key, option, argv[next++]!);
     } else if (option.valueOptional) {
+      this.recordReading(key, option, undefined);
       this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
     } else {
-      this.fail(() => `option '${flagLabel(key, option)}' argument missing`);
+      this.failForMissing(key, option);
     }
     if (option.multiple === 'greedy' && !inlineOnly) {
       while (next < argv.length && isWord(argv[next]!)) this.storeOption(key, option, argv[next++]!);
@@ -321,6 +335,7 @@ class Parser {
 
   private storeOption(key: string, option: ValuedOption, value: string): void {
     const label = (): string => `option '${flagLabel(key, option)}' argument`;
+    this.recordReading(key, option, value);
     if (!option.multiple) {
       this.values.set(key, this.convert(option, value, this.values.get(key), label));
       return;
@@ -330,24 +345,64 @@ class Parser {
     this.values.set(key, list);
   }
 
+  private storeBoolean(key: string, option: Option, value: boolean): void {
+    this.recordReading(key, option, String(value));
+    this.values.set(key, value);
+  }
+
+  private recordReading(key: string, option: Option, text: string | undefined): void {
+    const readings = this.readings.get(key) ?? [];
+    const last = readings.at(-1);
+    // The value of a parent's different definition is nothing to add to, or to pass to `parse`.
+    if (last && !readsAlike(option, last.option)) this.values.delete(key);
+    readings.push({ option, text });
+    this.readings.set(key, readings);
+  }
+
+  private checkReadings(): void {
+    for (const [key, readings] of this.readings) {
+      const definition = definitionOf(this.scope, key);
+      for (const { option, text } of readings) {
+        if (option !== definition) this.checkReading(key, definition, option, text);
+      }
+    }
+  }
+
+  private checkReading(key: string, definition: Option, reader: Option, text: string | undefined): void {
+    if (!readsAlike(definition, reader)) {
+      // The checks that follow must not add to a value of the wrong shape.
+      this.values.delete(key);
+      const { command, options } = this.scope;
+      this.fail(() =>
+        options.get(key) === definition
+          ? `option '${flagLabel(key, definition)}' must be given after '${command.name}'`
+          : `argument '${key}' of '${command.name}' cannot be given as an option`
+      );
+    } else if (definition.type === 'boolean') {
+      if (definition.negation === (text === 'true' ? 'only' : 'forbid')) {
+        this.failForValue(flagLabel(key, { ...definition, negation: 'allow' }), String(text));
+      }
+    } else if (text === undefined) {
+      if (!definition.valueOptional) this.failForMissing(key, definition);
+    } else if (definition.type === 'string' && definition.choices && !definition.choices.includes(text)) {
+      this.failForChoice(definition, text, `option '${flagLabel(key, definition)}' argument`);
+    }
+  }
+
   private convert(
     definition: Positional | ValuedOption,
     value: string,
     previous: unknown,
     label: () => string
   ): unknown {
-    const invalid = (reason: string, isPublic: boolean): void =>
-      this.fail((canQuote) => {
-        if (canQuote) return `${label()} ${quote(value)} is invalid. ${reason}`;
-        return isPublic ? `${label()} is invalid. ${reason}` : `${label()} is invalid.`;
-      });
+    const invalid = (reason: string, isPublic: boolean): void => this.failForInvalid(label(), value, reason, isPublic);
     if (definition.type === 'number') {
       const number = toNumber(value);
       if (number === undefined) invalid('Expected a number.', true);
       return number;
     }
     if (definition.choices && !definition.choices.includes(value)) {
-      invalid(`Allowed choices are ${definition.choices.join(', ')}.`, !definition.secret);
+      this.failForChoice(definition, value, label());
       return value;
     }
     if (!definition.parse) return value;
@@ -421,6 +476,21 @@ class Parser {
     this.firstUnnamed ??= command;
     this.scope = enterCommand(this.scope, child);
     return true;
+  }
+
+  private failForChoice({ choices = [], secret }: StringValued, value: string, label: string): void {
+    this.failForInvalid(label, value, `Allowed choices are ${choices.join(', ')}.`, !secret);
+  }
+
+  private failForInvalid(label: string, value: string, reason: string, isPublic: boolean): void {
+    this.fail((canQuote) => {
+      if (canQuote) return `${label} ${quote(value)} is invalid. ${reason}`;
+      return isPublic ? `${label} is invalid. ${reason}` : `${label} is invalid.`;
+    });
+  }
+
+  private failForMissing(key: string, option: Option): void {
+    this.fail(() => `option '${flagLabel(key, option)}' argument missing`);
   }
 
   private failForValue(label: string, value: string): void {

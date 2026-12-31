@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CliExit, type Command, defineCommand, parse, UsageError } from '../../src/index.js';
+import {
+  CliExit,
+  type Command,
+  defineCommand,
+  type Option,
+  parse,
+  type Positional,
+  UsageError,
+} from '../../src/index.js';
 
 const options = {
   dryRun: { type: 'boolean', alias: ['dry', 'd'] },
@@ -528,6 +536,155 @@ describe('commands', () => {
 
     expect(parse(command, ['child', '--level', '2', '-h', '5'])).toMatchObject({ args: { level: 2, height: 5 } });
     expect(usageError(command, ['child', '-l', '2']).message).toBe("unknown option '-l'");
+  });
+
+  test.each<[string, Option, Option, string[], unknown]>([
+    ['multiple', { type: 'string' }, { type: 'string', multiple: true }, ['a'], ['a']],
+    ['no multiple', { type: 'string', multiple: 'greedy' }, { type: 'string' }, ['a'], 'a'],
+    ['another type', { type: 'string' }, { type: 'number' }, ['1'], 1],
+    ['a value instead of a flag', { type: 'boolean' }, { type: 'string' }, ['a'], 'a'],
+    ['a conversion', { type: 'string' }, { type: 'string', parse: (value) => value.length }, ['a'], 1],
+  ])('takes an option redefined with %s only after the command', (_, parent, child, values, expected) => {
+    const nested: Command = { name: 'nested', options: { tag: child } };
+    const command: Command = {
+      name: 'tool',
+      repeatedOptions: 'error',
+      options: { tag: parent, verbose: { type: 'boolean' } },
+      commands: [
+        { name: 'child', options: { tag: child } },
+        { name: 'group', commands: [nested], defaultCommand: 'nested' },
+      ],
+    };
+    const given = ['--tag', ...(parent.type === 'boolean' ? [] : values), '--verbose'];
+
+    expect(parse(command, ['child', '--tag', ...values]).args).toEqual({ tag: expected });
+    for (const [path, name] of [
+      [['child'], 'child'],
+      [['child', '--tag', ...values], 'child'],
+      [['group', 'nested'], 'nested'],
+      [['group'], 'nested'],
+    ] as const) {
+      expect(usageError(command, [...given, ...path]).message).toMatch(
+        new RegExp(`^option '--tag <.+>' must be given after '${name}'$`, 'u')
+      );
+    }
+    expect(request(command, [...given, 'child', '--help'])).toMatch(/^Usage: tool child/u);
+  });
+
+  test('checks what a parent accepts against the definitions of a subcommand', () => {
+    const command: Command = {
+      name: 'tool',
+      options: {
+        dryRun: { type: 'boolean' },
+        color: { type: 'boolean' },
+        level: { type: 'string', valueOptional: 'inline' },
+      },
+      commands: [
+        {
+          name: 'child',
+          options: {
+            dryRun: { type: 'boolean', negation: 'forbid' },
+            color: { type: 'boolean', negation: 'only' },
+            level: { type: 'string' },
+          },
+        },
+      ],
+    };
+
+    expect(parse(command, ['--dry-run', '--no-color', '--level=1', 'child']).args).toEqual({
+      dryRun: true,
+      color: false,
+      level: '1',
+    });
+    expect(usageError(command, ['--level', 'child']).message).toBe("option '--level <string>' argument missing");
+    expect(usageError(command, ['--no-dry-run', 'child']).message).toBe(
+      "option '--dry-run' does not take the value 'false'"
+    );
+    expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' does not take the value 'true'");
+  });
+
+  test('counts the occurrences before a subcommand that allows only one', () => {
+    const command: Command = {
+      name: 'tool',
+      options: { only: { type: 'string' } },
+      commands: [{ name: 'child', options: { only: { type: 'string', once: true } } }, { name: 'other' }],
+    };
+
+    expect(usageError(command, ['--only', 'a', '--only', 'b', 'child']).message).toBe(
+      "option '--only <string>' cannot be repeated"
+    );
+    expect(parse(command, ['--only', 'a', 'child']).args).toEqual({ only: 'a' });
+    expect(parse(command, ['--only', 'a', '--only', 'b', 'other']).args).toEqual({ only: 'b' });
+  });
+
+  test('passes a value that a wider definition lies between', () => {
+    const safe: Option = { type: 'string', multiple: true, choices: ['safe'], parse: (text) => text.toUpperCase() };
+    const leaf: Command = { name: 'leaf', options: { mode: safe } };
+    const group: Command = {
+      name: 'group',
+      options: { mode: { ...safe, choices: ['safe', 'fast'] } },
+      commands: [leaf],
+    };
+    const command: Command = { name: 'tool', options: { mode: { ...safe } }, commands: [group] };
+
+    expect(parse(command, ['--mode', 'safe', 'group', 'leaf']).args).toEqual({ mode: ['SAFE'] });
+    expect(usageError(command, ['--mode', 'safe', 'group', '--mode', 'fast', 'leaf']).message).toBe(
+      "option '--mode <string>' argument 'fast' is invalid. Allowed choices are safe."
+    );
+  });
+
+  test.each<[string, Positional, string[], unknown]>([
+    ['variadic', { type: 'string', variadic: true }, ['1', '2'], ['1', '2']],
+    ['of another type', { type: 'number' }, ['1'], 1],
+  ])('keeps the named positional of a parent from one that is %s', (_, file, words, expected) => {
+    const command: Command = {
+      name: 'tool',
+      positionals: { file: { type: 'string', named: true } },
+      commands: [{ name: 'child', positionals: { file } }],
+    };
+
+    expect(parse(command, ['child', ...words]).args).toEqual({ file: expected });
+    for (const argv of [
+      ['--file', '1', 'child', ...words],
+      ['child', '--file', '1'],
+    ]) {
+      expect(usageError(command, argv).message).toBe("argument 'file' of 'child' cannot be given as an option");
+    }
+  });
+
+  test('takes an option redefined with a compatible value before the command too', () => {
+    const size: Option = { type: 'string', parse: (value) => value.length };
+    const command: Command = {
+      name: 'tool',
+      options: {
+        mode: { type: 'string', choices: ['b', 'a'], multiple: true },
+        size,
+        force: { type: 'boolean' },
+      },
+      commands: [
+        {
+          name: 'child',
+          options: {
+            mode: {
+              type: 'string',
+              choices: ['a', 'b', 'c'],
+              multiple: 'greedy',
+              valueOptional: true,
+              alias: 'm',
+              required: true,
+            },
+            size: { ...size, default: 0 },
+            force: { type: 'boolean', negation: 'forbid' },
+          },
+        },
+      ],
+    };
+
+    expect(parse(command, ['--mode', 'a', '--size', 'abc', '--force', 'child', '-m', 'b']).args).toEqual({
+      mode: ['a', 'b'],
+      size: 3,
+      force: true,
+    });
   });
 
   test('lets a command take the named positional of its parent', () => {

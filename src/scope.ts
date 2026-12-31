@@ -69,6 +69,19 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
+/** What the selected command takes the value of an option as: a positional of its own can have the key of an inherited one. */
+export function definitionOf({ command, options }: Scope, key: string): Option {
+  const positional = Object.hasOwn(command.positionals ?? {}, key) ? command.positionals![key]! : undefined;
+  return positional && !positional.named ? toOption(positional) : options.get(key)!;
+}
+
+/** Whether both definitions of an option make the same value of the same argument, if they accept it. */
+export function readsAlike(left: Option, right: Option): boolean {
+  if (left.type === 'boolean' || right.type === 'boolean') return left.type === right.type;
+  if (Boolean(left.multiple) !== Boolean(right.multiple)) return false;
+  return left.type === 'string' && right.type === 'string' ? left.parse === right.parse : left.type === right.type;
+}
+
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }

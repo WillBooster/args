@@ -83,6 +83,8 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 
 Set `negation: 'forbid'` for a safety flag such as `--dry-run`, also in a subcommand that defines it again, so that no argument appended to a script that contains it can turn it off.
 
+A subcommand can define an option of its parent again. Giving the option before the name of the subcommand is then an error if the definition of the subcommand does not accept every value that the one of the parent read. That is so with another `type` or `parse` function, with only one of them `multiple`, and with a value that the `choices`, `valueOptional`, or `negation` of the subcommand does not allow. Let both use the same `parse` function, as two functions count as different.
+
 Set `repeatedOptions: 'error'` on a command whose options limit what it deletes, sends, or runs, so that repeating an option in an argument appended to a script is an error instead of replacing the limit stated there. Subcommands inherit it. The setting and the options of the selected command also count for the options before its name, so a subcommand with `'last'` or `once: false` gives up this protection.
 
 A secret value can end up anywhere on a malformed command line, for example as the value of another option. When the selected command, one of its parents, or a subcommand below it declares a `secret`, no error message of this package therefore quotes the command line:
