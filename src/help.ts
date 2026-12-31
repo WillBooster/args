@@ -7,16 +7,25 @@ const maxTermWidth = 32;
 
 type Row = [term: string, description: string];
 
+interface BooleanSummary {
+  hasPositive: boolean;
+  hasNegatable: boolean;
+  hasForbidden: boolean;
+  hasLongNegation: boolean;
+  shadowedNegations: Map<string, string[]>;
+}
+
 export function renderHelp(scope: Scope, compact = false): string {
   const { command } = scope;
   const positionals = Object.entries(command.positionals ?? {});
   const formatSection = compact ? renderCompactSection : renderSection;
   const compactScope = compact ? scope : undefined;
+  const booleans = compact ? summarizeBooleans(scope) : undefined;
   const usageLine = formatUsage(scope);
 
   return `${[
     compact ? usageLine : wrap(usageLine, 2),
-    compact && renderParsingRules(scope),
+    booleans && renderParsingRules(scope, booleans),
     command.description && (compact ? command.description : wrap(command.description, 0)),
     formatSection(
       compact ? 'Args' : 'Arguments',
@@ -26,7 +35,7 @@ export function renderHelp(scope: Scope, compact = false): string {
       ])
     ),
     formatSection('Commands', commandRows(command)),
-    formatSection('Options', optionRows(scope, compact)),
+    formatSection('Options', optionRows(scope, compact, booleans)),
     command.epilogue,
   ]
     .filter(Boolean)
@@ -80,17 +89,15 @@ function commandRows(command: Command): Row[] {
   ]);
 }
 
-function optionRows(scope: Scope, compact: boolean): Row[] {
-  const compactScope = compact ? scope : undefined;
+function optionRows(scope: Scope, compact: boolean, booleans?: BooleanSummary): Row[] {
   const visible = [...scope.options].filter(([, option]) => !option.hidden);
   const conflictTargets = compact ? collectConflictTargets(visible, scope.options) : undefined;
   const versionAlias = inherited(scope, 'versionAlias');
-  const rows: Row[] = visible.map(([key, option]) => {
-    if (!compact) return [flagLabel(key, option), describe(option)];
-    const label = compactFlagLabel(key, option, scope);
-    if (label) return [label, describe(option, compactScope, conflictTargets?.has(key) ? key : undefined)];
-    return [`option key ${key}`, describe(option, compactScope)];
-  });
+  const rows: Row[] = visible.map(([key, option]) =>
+    compact
+      ? compactOptionRow(key, option, scope, conflictTargets!, booleans)
+      : [flagLabel(key, option), describe(option)]
+  );
   const versionRow =
     inherited(scope, 'version') !== undefined
       ? builtInRow([versionAlias && `-${versionAlias}`, '--version'], 'Print the version', scope)
@@ -101,16 +108,32 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
   return rows;
 }
 
+function compactOptionRow(
+  key: string,
+  option: Option,
+  scope: Scope,
+  conflictTargets: ReadonlySet<string>,
+  booleans?: BooleanSummary
+): Row {
+  const label = compactFlagLabel(key, option, scope);
+  const shadowed = booleans?.hasLongNegation ? booleans.shadowedNegations.get(key) : undefined;
+  if (label) return [label, describe(option, scope, conflictTargets.has(key) ? key : undefined, shadowed)];
+  return [`option key ${key}`, describe(option, scope)];
+}
+
 function builtInRow(candidates: readonly (string | undefined)[], description: string, scope: Scope): Row | undefined {
   const flags = candidates.filter((flag): flag is string => flag !== undefined && !scope.flags.has(flag));
   return flags.length > 0 ? [flags.join(', '), description] : undefined;
 }
 
 function compactFlagLabel(key: string, option: Option, scope: Scope): string | undefined {
-  const accepted = [...new Set(displayFlags(key, option))].filter((flag) => scope.flags.get(flag)?.key === key);
-  const flags =
-    accepted.length > 0 ? accepted : [...scope.flags].filter(([, flag]) => flag.key === key).map(([name]) => name);
+  const flags = compactFlags(key, option, scope);
   return flags.length > 0 ? formatValueSuffix(flags.join(', '), option) : undefined;
+}
+
+function compactFlags(key: string, option: Option, scope: Scope): string[] {
+  const accepted = [...new Set(displayFlags(key, option))].filter((flag) => scope.flags.get(flag)?.key === key);
+  return accepted.length > 0 ? accepted : [...scope.flags].filter(([, flag]) => flag.key === key).map(([name]) => name);
 }
 
 function collectConflictTargets(
@@ -124,7 +147,7 @@ function collectConflictTargets(
   return targets;
 }
 
-function renderParsingRules(scope: Scope): string {
+function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
   const { command } = scope;
   if (!isRunnable(command)) {
     return command.defaultCommand === undefined
@@ -137,7 +160,7 @@ function renderParsingRules(scope: Scope): string {
     inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} separates remaining args from positionals`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
-    describeBooleanRules(scope),
+    describeBooleanRules(scope, booleans),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
 }
@@ -150,40 +173,77 @@ function describeUnknownOptions(mode: Command['unknownOptions'], before: string)
   return false;
 }
 
-function describeBooleanRules(scope: Scope): string | false {
-  const visibleKeys = new Set(
-    [...scope.options].filter(([, option]) => !option.hidden && option.type === 'boolean').map(([key]) => key)
-  );
-  const positives = [...scope.flags.values()].filter((flag) => !flag.negated && visibleKeys.has(flag.key));
-  if (positives.length === 0) return false;
+function describeBooleanRules(scope: Scope, booleans: BooleanSummary): string | false {
+  if (!booleans.hasPositive) return false;
   const detached = Boolean(inherited(scope, 'detachedBooleans'));
-  const hasNegatable = positives.some(({ option }) => option.type === 'boolean' && option.negation !== 'forbid');
-  if (!hasNegatable) {
+  if (!booleans.hasNegatable) {
     return detached
       ? 'positive boolean flags accept =true or separate true only'
       : 'positive boolean flags accept =true only';
   }
-  const hasLongNegation = [...scope.flags.values()].some(
-    (flag) =>
-      flag.negated && visibleKeys.has(flag.key) && flag.option.type === 'boolean' && flag.option.negation !== 'only'
-  );
   const values = detached ? '=true/=false or separate true/false' : '=true/=false';
-  const longNegation = hasLongNegation ? ', and long ones accept --no-<flag>' : '';
-  const hasForbidden = positives.some(({ option }) => option.type === 'boolean' && option.negation === 'forbid');
-  const suffix = hasForbidden ? " ('no negation' accepts only true)" : '';
+  const unlessNoted = booleans.shadowedNegations.size > 0 ? ' unless noted' : '';
+  const longNegation = booleans.hasLongNegation ? `, and long ones accept --no-<flag>${unlessNoted}` : '';
+  const suffix = booleans.hasForbidden ? " ('no negation' accepts only true)" : '';
   return `positive boolean flags accept ${values}${longNegation}${suffix}`;
 }
 
-function describe(definition: Option | Positional, compactScope?: Scope, optionKey?: string): string {
+function summarizeBooleans(scope: Scope): BooleanSummary {
+  let hasPositive = false;
+  let hasNegatable = false;
+  let hasForbidden = false;
+  let hasLongNegation = false;
+  const shadowedNegations = new Map<string, string[]>();
+  for (const [key, option] of scope.options) {
+    if (option.hidden || option.type !== 'boolean') continue;
+    const positives = compactFlags(key, option, scope).filter((flag) => scope.flags.get(flag)?.negated === false);
+    if (positives.length === 0) continue;
+    hasPositive = true;
+    if (option.negation === 'forbid') {
+      hasForbidden = true;
+      continue;
+    }
+    hasNegatable = true;
+    const { hasUnshadowed, shadowed } = classifyLongNegations(key, positives, scope);
+    if (hasUnshadowed) hasLongNegation = true;
+    if (shadowed.length > 0) shadowedNegations.set(key, shadowed);
+  }
+  return { hasPositive, hasNegatable, hasForbidden, hasLongNegation, shadowedNegations };
+}
+
+function classifyLongNegations(
+  key: string,
+  positives: readonly string[],
+  scope: Scope
+): { hasUnshadowed: boolean; shadowed: string[] } {
+  let hasUnshadowed = false;
+  const shadowed: string[] = [];
+  for (const flag of positives) {
+    if (!flag.startsWith('--')) continue;
+    const negated = `--no-${flag.slice(2)}`;
+    const entry = scope.flags.get(negated);
+    if (entry?.key === key && entry.negated) hasUnshadowed = true;
+    else shadowed.push(negated);
+  }
+  return { hasUnshadowed, shadowed };
+}
+
+function describe(
+  definition: Option | Positional,
+  compactScope?: Scope,
+  optionKey?: string,
+  shadowedNegations?: readonly string[]
+): string {
   const secret = 'secret' in definition && definition.secret;
   const conflicts = compactScope ? visibleConflicts(definition, compactScope.options) : [];
   const once = 'once' in definition && Boolean(definition.once);
   const notes = [
     optionKey && `key: ${optionKey}`,
     definition.required && 'required',
-    isRepeatable(definition) && !(compactScope && once) && 'repeatable',
+    isRepeatable(definition) && !once && 'repeatable',
     compactScope && once && 'once',
     compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
+    shadowedNegations && shadowedNegations.length > 0 && `no ${shadowedNegations.join(', ')}`,
     compactScope &&
       'allowDashValue' in definition &&
       definition.allowDashValue &&
