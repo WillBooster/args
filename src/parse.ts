@@ -323,7 +323,7 @@ class Parser {
       this.storeOption(key, option, argv[next++]!);
     } else if (option.valueOptional) {
       this.recordReading(key, option, undefined);
-      this.values.set(key, option.multiple ? [...this.listOf(key), true] : true);
+      this.values.set(key, option.multiple ? [...((this.values.get(key) as unknown[]) ?? []), true] : true);
     } else {
       this.failForMissing(key, option);
     }
@@ -340,7 +340,7 @@ class Parser {
       this.values.set(key, this.convert(option, value, this.values.get(key), label));
       return;
     }
-    const list = this.listOf(key);
+    const list = (this.values.get(key) as unknown[] | undefined) ?? [];
     list.push(this.convert(option, value, list.at(-1), label));
     this.values.set(key, list);
   }
@@ -352,14 +352,11 @@ class Parser {
 
   private recordReading(key: string, option: Option, text: string | undefined): void {
     const readings = this.readings.get(key) ?? [];
+    const last = readings.at(-1);
+    // The value of a parent's different definition is nothing to add to, or to pass to `parse`.
+    if (last && !readsAlike(option, last.option)) this.values.delete(key);
     readings.push({ option, text });
     this.readings.set(key, readings);
-  }
-
-  /** The values so far. A single one was read by the different definition of a parent, which `checkReadings` reports. */
-  private listOf(key: string): unknown[] {
-    const value = this.values.get(key);
-    return Array.isArray(value) ? value : [];
   }
 
   private checkReadings(): void {
