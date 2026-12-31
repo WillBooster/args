@@ -207,44 +207,38 @@ test('rejects wrong definitions', () => {
 });
 
 test('rejects properties that the definition does not have', () => {
-  defineCommand({
-    name: 'tool',
-    options: {
-      // @ts-expect-error -- a boolean takes no values to collect.
-      force: { type: 'boolean', multiple: true },
-      // @ts-expect-error -- a number is converted already.
-      retry: { type: 'number', parse: Number },
-    },
-    // @ts-expect-error -- `parse` is the property that validates.
-    positionals: { key: { type: 'string', required: true, schema: /^x$/u } },
-  });
+  const since = { type: 'string', parse: Number } as const;
   const shared = { key: { type: 'string', demandOption: true } } as const;
+  const chosen = process.argv.length > 0;
+
+  // @ts-expect-error -- a boolean takes no values to collect.
+  defineCommand({ name: 'tool', options: { force: { type: 'boolean', multiple: true } } });
+  // @ts-expect-error -- a number is converted already.
+  defineCommand({ name: 'tool', options: { retry: { type: 'number', parse: Number } } });
+  // @ts-expect-error -- `parse` is the property that validates.
+  defineCommand({ name: 'tool', positionals: { key: { type: 'string', required: true, schema: /^x$/u } } });
   // @ts-expect-error -- the shared option has an unknown property.
   defineCommand({ name: 'tool', options: { ...shared } });
   // @ts-expect-error -- the shared option has an unknown property.
-  void ((): unknown => runCli({ name: 'tool', options: shared }, []));
-  const since = process.argv.length > 0 ? ({ type: 'string', parse: Number } as const) : ({ type: 'number' } as const);
-  defineCommand({ name: 'tool', options: { since } });
-  const retry = { ...since, type: 'number', parse: Number } as const;
-  // @ts-expect-error -- only a string has `parse`, also in a definition that depends on a condition.
-  defineCommand({ name: 'tool', options: { retry: process.argv.length > 0 ? since : retry } });
-  defineCommand({ name: 'tool', options: process.argv.length > 0 ? { since } : {} });
-  defineCommand({ name: 'tool', options: process.argv.length > 0 ? { since } : { force: { type: 'boolean' } } });
-  // @ts-expect-error -- one of the two sets of options has an unknown property.
-  defineCommand({ name: 'tool', options: process.argv.length > 0 ? shared : { force: { type: 'boolean' } } });
-  // @ts-expect-error -- an option that may be absent has an unknown property.
-  defineCommand({ name: 'tool', options: { ...(process.argv.length > 0 ? shared : {}) } });
-  const open: { type: 'string' } & Record<string, unknown> = { type: 'string' };
-  defineCommand({ name: 'tool', options: { open } });
-  // @ts-expect-error -- a command has no such setting.
-  defineCommand({ name: 'tool', strict: true });
+  parse({ name: 'tool', options: shared }, []);
+  // @ts-expect-error -- the shared option has an unknown property.
+  parseOrExit({ name: 'tool', options: shared }, []);
+  // @ts-expect-error -- `runCli` keeps the check for excess properties, in subcommands too.
+  void ((): unknown => runCli({ name: 'tool', commands: [{ name: 'sub', strict: true }] }, []));
 
-  // @ts-expect-error -- the option has an unknown property.
-  parse({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []);
-  // @ts-expect-error -- the option has an unknown property.
-  parseOrExit({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []);
-  // @ts-expect-error -- the option has an unknown property.
-  void ((): unknown => runCli({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []));
+  const branches = { since: chosen ? since : ({ type: 'number' } as const) };
+  defineCommand({ name: 'tool', options: branches });
+  defineCommand({ name: 'tool', options: chosen ? { since } : {} });
+  defineCommand({ name: 'tool', options: chosen ? { since } : { force: { type: 'boolean' } } });
+  // @ts-expect-error -- only a string has `parse`.
+  defineCommand({ name: 'tool', options: { since: chosen ? since : ({ type: 'number', parse: Number } as const) } });
+  // @ts-expect-error -- an option that may be absent has an unknown property.
+  defineCommand({ name: 'tool', options: { ...(chosen ? shared : {}) } });
+  // @ts-expect-error -- one of the two sets of options has an unknown property.
+  defineCommand({ name: 'tool', options: chosen ? shared : { force: { type: 'boolean' } } });
+
+  const open: { type: 'string' } & Record<string | symbol, unknown> = { type: 'string' };
+  defineCommand({ name: 'tool', options: { open } });
 });
 
 test('accepts a function that is generic in its options', () => {

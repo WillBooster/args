@@ -10,13 +10,10 @@ import type { ArgsOf, Command, KnownProperties, KnownPropertiesOf, Options, Posi
  * usage error. Rejects with whatever else a command throws.
  */
 export function runCli<const O extends Options, const P extends Positionals>(
-  command: Command<O, P> & KnownProperties<O, P>,
+  command: Command<O, P>,
   argv?: readonly string[]
 ): Promise<void>;
-export function runCli<const C extends Command>(
-  command: C & KnownPropertiesOf<C>,
-  argv?: readonly string[]
-): Promise<void>;
+export function runCli(command: Command, argv?: readonly string[]): Promise<void>;
 export async function runCli(command: Command, argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const { args, scope, ...context } = exitOnRequest(() => select(command, argv, { compactHelp: isAiAgent() }));
   try {

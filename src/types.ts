@@ -149,14 +149,15 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
 }
 
 /**
- * Rejects a property that no definition of its type has. Inference takes such a property into the inferred type, which
- * turns off TypeScript's check for excess properties. The condition keeps this type out of the inference.
+ * Rejects a property that no definition of its type has, by asking for a property that names it. Inference takes such a
+ * property into the inferred type, which turns off TypeScript's check for excess properties. The condition keeps this
+ * type out of the inference.
  */
 export type KnownProperties<O extends Options, P extends Positionals> = [
   UnknownProperty<O, Option> | UnknownProperty<P, Positional>,
 ] extends [never]
   ? unknown
-  : { options?: Known<O, Option>; positionals?: Known<P, Positional> };
+  : { unknownProperty: UnknownProperty<O, Option> | UnknownProperty<P, Positional> };
 
 export type KnownPropertiesOf<C> = C extends Command<infer O, infer P> ? KnownProperties<O, P> : unknown;
 
@@ -164,23 +165,19 @@ type UnknownProperty<D, Definition> = D extends unknown
   ? { [K in keyof D]-?: UnknownKey<D[K], Definition> }[keyof D]
   : never;
 
-type Known<D, Definition> = { [K in keyof D]: KnownPart<D[K], Definition> };
-
-type KnownPart<D, Definition> = D extends { type: unknown }
-  ? { [K in keyof D]: K extends UnknownKey<D, Definition> ? never : D[K] }
-  : D;
-
 /**
  * Checks each branch of a conditional definition by itself. TypeScript adds the keys of the other branches as
- * `undefined`. A type with an index signature, such as `Option & Record<string, unknown>`, is not checked.
+ * `undefined`. An index signature, as in `Option & Record<string, unknown>`, names no property.
  */
-type UnknownKey<D, Definition> = string extends keyof D
-  ? never
-  : D extends { type: infer T }
-    ? {
-        [K in keyof D]-?: D[K] extends undefined ? never : Exclude<K, keyof Extract<Definition, { type: T }>>;
-      }[keyof D]
-    : never;
+type UnknownKey<D, Definition> = D extends { type: infer T }
+  ? {
+      [K in keyof D]-?: Record<never, never> extends Record<K, unknown>
+        ? never
+        : D[K] extends undefined
+          ? never
+          : Exclude<K, keyof Extract<Definition, { type: T }>>;
+    }[keyof D]
+  : never;
 
 /** The arguments a command receives. */
 export type Args<O extends Options, P extends Positionals = Positionals> = Simplify<
