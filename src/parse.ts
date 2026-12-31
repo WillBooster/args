@@ -3,6 +3,7 @@ import { flagLabel, renderHelp } from './help.js';
 import {
   canBeRepeated,
   canHoldSecret,
+  canReplace,
   createScope,
   enterCommand,
   type Flag,
@@ -154,7 +155,7 @@ class Parser {
     if (this.words.length === 0 && command.commands) {
       const child = command.commands.find(({ name, aliases }) => name === word || aliases?.includes(word));
       if (child) {
-        this.scope = enterCommand(this.scope, child);
+        this.enter(child);
         return;
       }
       if (this.enterDefaultCommand()) {
@@ -419,8 +420,21 @@ class Parser {
     const child = command.commands?.find(({ name }) => name === command.defaultCommand);
     if (!child || this.words.length > 0) return false;
     this.firstUnnamed ??= command;
-    this.scope = enterCommand(this.scope, child);
+    this.enter(child);
     return true;
+  }
+
+  private enter(child: Command): void {
+    const { options } = this.scope;
+    this.scope = enterCommand(this.scope, child);
+    for (const key of this.values.keys()) {
+      const option = this.scope.options.get(key)!;
+      if (!canReplace(option, options.get(key)!)) {
+        // Parsing goes on after an error, and must not add to a value of the wrong shape.
+        this.values.delete(key);
+        this.fail(() => `option '${flagLabel(key, option)}' must be given after '${child.name}'`);
+      }
+    }
   }
 
   private failForValue(label: string, value: string): void {

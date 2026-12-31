@@ -69,6 +69,20 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
+/** Whether every value that a parent's definition of an option reads is one that the definition replacing it can give. */
+export function canReplace(option: Option, replaced: Option): boolean {
+  if (option === replaced) return true;
+  if (option.type === 'boolean' || replaced.type === 'boolean') return option.type === replaced.type;
+  if (Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
+  if (replaced.valueOptional && !option.valueOptional) return false;
+  if (option.type === 'number' || replaced.type === 'number') return option.type === replaced.type;
+  const { choices } = option;
+  return (
+    option.parse === replaced.parse &&
+    (!choices || Boolean(replaced.choices?.every((choice) => choices.includes(choice))))
+  );
+}
+
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
