@@ -48,7 +48,7 @@ tool build packages/app --out-dir=lib --external react --external zod --no-minif
 tool build --help
 ```
 
-Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments. `as const satisfies Options` and `as const satisfies Positionals` make every unknown property a type error, typos included, and without `as const` there, the values of `choices` become `string`.
+Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments. `as const satisfies Options` and `as const satisfies Positionals` make every unknown property written directly in them a type error, typos included, and without `as const` there, the values of `choices` become `string`.
 
 `runCli` prints the help and the version to stdout and exits with 0. It prints a usage error to stderr and exits with 1. Any other error that a command throws rejects the promise of `runCli`.
 

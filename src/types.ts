@@ -2,15 +2,15 @@ import type { UsageError } from './errors.js';
 
 /** Names from yargs and zod, declared so that using one is a type error instead of being ignored. */
 interface ForeignNames {
-  /** Use `parse`. */
+  /** Use `parse`, which needs `type: 'string'`. */
   coerce?: never;
   /** Use `required`. */
   demandOption?: never;
   /** Use `description`. */
   describe?: never;
-  /** Use `parse`. */
+  /** Use `parse`, which needs `type: 'string'`. */
   schema?: never;
-  /** Use `parse`, or `check` of the command. */
+  /** Use `parse`, which needs `type: 'string'`, or `check` of the command. */
   validate?: never;
 }
 

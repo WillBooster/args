@@ -215,7 +215,7 @@ test('rejects names of properties from yargs and zod', () => {
       since: { type: 'string', schema: {} },
       // @ts-expect-error -- the property is `parse`.
       until: { type: 'string', validate: () => true },
-      // @ts-expect-error -- the property is `parse`.
+      // @ts-expect-error -- the property is `parse` with `type: 'string'`.
       retry: { type: 'number', coerce: Number },
       // @ts-expect-error -- the property is `description`.
       force: { type: 'boolean', describe: 'Overwrite files' },
