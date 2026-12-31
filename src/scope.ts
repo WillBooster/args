@@ -11,8 +11,8 @@ export interface Scope {
   path: readonly [Command, ...Command[]];
   command: Command;
   options: ReadonlyMap<string, Option>;
-  /** Keys of the options that can be given again even where `repeatedOptions` is `'error'`. */
-  repeatable: ReadonlySet<string>;
+  /** Keys of the options that are `named` positionals. */
+  namedPositionals: ReadonlySet<string>;
   flags: ReadonlyMap<string, Flag>;
 }
 
@@ -59,6 +59,16 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
   return Object.keys(positionals).length > 0;
 }
 
+/**
+ * Whether the option can be given again even where `repeatedOptions` is `'error'`. A `named` positional never can,
+ * whatever its definition carries along. The definition is read only here, because reading it can depend on `parse`.
+ */
+export function canBeRepeated({ namedPositionals, options }: Scope, key: string): boolean {
+  const option = options.get(key);
+  if (!option || namedPositionals.has(key)) return false;
+  return option.once === undefined ? 'multiple' in option && Boolean(option.multiple) : !option.once;
+}
+
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
@@ -91,19 +101,17 @@ function extendScope(path: readonly [Command, ...Command[]], parent?: Scope): Sc
 
   // A command can redeclare an inherited option, whose old spellings must then disappear.
   const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key));
-  // Taken from `command.options`, because a `named` positional is never exempt, whatever its definition carries along.
-  const ownRepeatable = Object.entries(command.options ?? {}).filter(([, option]) => canBeRepeated(option));
+  const ownNamed = [...own.keys()].filter((key) => Object.hasOwn(command.positionals ?? {}, key));
   return {
     path,
     command,
     options: new Map([...own, ...kept]),
-    repeatable: new Set([...ownRepeatable, ...kept.filter(([key]) => parent?.repeatable.has(key))].map(([key]) => key)),
+    namedPositionals: new Set([
+      ...ownNamed,
+      ...kept.map(([key]) => key).filter((key) => parent?.namedPositionals.has(key)),
+    ]),
     flags: new Map([...kept.flatMap(([key, option]) => flagsOf(key, option)), ...ownFlags]),
   };
-}
-
-function canBeRepeated(option: Option): boolean {
-  return option.once === undefined ? 'multiple' in option && Boolean(option.multiple) : !option.once;
 }
 
 function collectOwnOptions(command: Command): Map<string, Option> {

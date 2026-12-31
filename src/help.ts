@@ -1,4 +1,4 @@
-import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, canBeRepeated, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -127,7 +127,7 @@ function compactOptionRow(
   booleans?: BooleanSummary
 ): Row {
   const label = compactFlagLabel(key, option, scope);
-  const repeatable = scope.repeatable.has(key);
+  const repeatable = rejectsRepetition(scope) && canBeRepeated(scope, key);
   if (!label) return [`option key ${key}`, describe(option, scope, { repeatable })];
   return [label, describe(option, scope, { ...compactOptionExtras(key, conflictTargets, booleans), repeatable })];
 }
