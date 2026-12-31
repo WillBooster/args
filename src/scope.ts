@@ -61,8 +61,9 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
 }
 
 /** Whether the option can be given again even where `repeatedOptions` is `'error'`. */
-export function canBeRepeated({ once, isPositional, ...option }: ScopedOption): boolean {
-  return once === undefined ? !isPositional && 'multiple' in option && Boolean(option.multiple) : !once;
+export function canBeRepeated(option: ScopedOption): boolean {
+  if (option.once !== undefined) return !option.once;
+  return !option.isPositional && 'multiple' in option && Boolean(option.multiple);
 }
 
 export function longName(key: string): string {
