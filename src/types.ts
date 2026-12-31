@@ -6,6 +6,8 @@ interface CommonOption {
   description?: string;
   /** Leaves the option out of the help. */
   hidden?: boolean;
+  /** Rejects a second occurrence in any spelling, `--no-name` included, instead of letting the last one win. */
+  once?: boolean;
   /** Keys of options that cannot be given together with this one. */
   conflicts?: readonly string[];
 }
@@ -47,8 +49,6 @@ interface ValueOption extends CommonOption, Secrecy {
   valueOptional?: boolean | 'inline';
   /** Takes the next argument as the value even when it starts with a dash, instead of reporting a missing value. */
   allowDashValue?: boolean;
-  /** Rejects a second occurrence, instead of letting the last one win. */
-  once?: boolean;
   /** Name of the value in the help and in error messages. */
   placeholder?: string;
 }

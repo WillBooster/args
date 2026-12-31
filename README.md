@@ -70,7 +70,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `choices`        | Allowed values                                                                                                       |
 | `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed             |
 | `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option                          |
-| `once`           | Rejects a second occurrence. Otherwise the last one wins                                                             |
+| `once`           | Rejects a second occurrence, also of a boolean and as `--no-x`. Otherwise the last one wins                          |
 | `conflicts`      | Keys of options that cannot be given together with this one                                                          |
 | `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
 | `allowDashValue` | Accepts a value that starts with a dash                                                                              |

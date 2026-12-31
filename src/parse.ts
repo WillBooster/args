@@ -189,6 +189,7 @@ class Parser {
       if (flag.option.type !== 'boolean' || following === '' || following.startsWith('=')) {
         return this.takeOption(flag, inline, argv, index);
       }
+      this.checkRepetition(flag);
       this.values.set(flag.key, true);
       position += letter.length;
     }
@@ -257,10 +258,15 @@ class Parser {
   }
 
   private takeOption(flag: Flag, inline: string | undefined, argv: readonly string[], index: number): number {
+    this.checkRepetition(flag);
     const { key, option } = flag;
     return option.type === 'boolean'
       ? this.takeBoolean(flag, inline, argv[index + 1])
       : this.takeValue(key, option, inline, argv, index);
+  }
+
+  private checkRepetition({ key, option }: Flag): void {
+    if (option.once && this.values.has(key)) this.fail(() => `option '${flagLabel(key, option)}' cannot be repeated`);
   }
 
   private takeBoolean({ key, negated, option }: Flag, inline: string | undefined, following?: string): number {
@@ -284,7 +290,6 @@ class Parser {
   ): number {
     let next = index + 1;
     const inlineOnly = option.valueOptional === 'inline';
-    if (option.once && this.values.has(key)) this.fail(() => `option '${flagLabel(key, option)}' cannot be repeated`);
     if (inline !== undefined) {
       this.storeOption(key, option, inline);
     } else if (!inlineOnly && next < argv.length && (option.allowDashValue || isWord(argv[next]!))) {

@@ -285,6 +285,48 @@ describe('forwarding', () => {
     }
   });
 
+  test('rejects a repeated boolean that is allowed once, in every spelling', () => {
+    const child = { name: 'run', options: { all: { type: 'boolean' } } } as const;
+    const command = {
+      name: 'cli',
+      detachedBooleans: true,
+      options: {
+        dryRun: { type: 'boolean', alias: ['d', 'simulate'], once: true },
+        verbose: { type: 'boolean', alias: 'v' },
+      },
+      commands: [child],
+    } as const;
+
+    for (const [argv, args] of [
+      [['run', '-vd'], { verbose: true, dryRun: true }],
+      [['--no-dry-run', 'run'], { dryRun: false }],
+      [
+        ['--dry-run', 'false', 'run', '-vv', '--no-verbose', '--all', '--all'],
+        { dryRun: false, verbose: false, all: true },
+      ],
+    ] as const) {
+      expect(parse(command, argv).args).toEqual(args);
+    }
+    for (const argv of [
+      ['run', '--dry-run', '--dry-run'],
+      ['run', '--no-dry-run', '--dry-run'],
+      ['run', '--dry-run', '--no-dry-run'],
+      ['run', '--dry-run', '--dryRun'],
+      ['run', '--dry-run=true', '--simulate'],
+      ['run', '--dry-run', 'false', '--dry-run', 'true'],
+      ['run', '-d', '--dry-run'],
+      ['run', '-dd'],
+      ['run', '-dvd'],
+      ['run', '-dvd=true'],
+      ['--dry-run', 'run', '--dry-run'],
+      ['-d', 'run', '-vd'],
+    ]) {
+      expect(() => parse(command, argv)).toThrow("option '-d, --dry-run, --simulate' cannot be repeated");
+    }
+    const negatable = { name: 'cli', options: { wait: { type: 'boolean', negation: 'only', once: true } } } as const;
+    expect(() => parse(negatable, ['--no-wait', '--no-wait'])).toThrow('cannot be repeated');
+  });
+
   test('takes an inline value only from the same argument', () => {
     const command = {
       name: 'cli',
