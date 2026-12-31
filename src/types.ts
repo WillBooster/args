@@ -154,9 +154,10 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
    */
   detachedBooleans?: boolean;
   /**
-   * What to do with an option or a `named` positional that is given again: let the last one win (`'last'`, default), or
-   * report it (`'error'`). An option with `multiple` or `once` follows those instead. Subcommands inherit it, and the
-   * setting of the selected command also counts for the options before its name.
+   * What to do with an option or a `named` positional that is given again: report it (`'error'`), or let the last one
+   * win (`'last'`, default), where a `variadic` positional collects the values of all. An option with `multiple` or
+   * `once` follows those instead. Subcommands inherit it, and the setting of the selected command also counts for the
+   * options before its name.
    */
   repeatedOptions?: 'last' | 'error';
   /** Runs after parsing and before `check` and `run`, also when a subcommand is selected. */
