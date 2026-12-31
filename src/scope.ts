@@ -69,17 +69,10 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
-/** Whether the key is that of an option, or was one until a positional replaced the `named` one of a parent. */
-export function isOption({ options, path }: Scope, key: string): boolean {
-  return (
-    options.has(key) || path.some(({ positionals = {} }) => Object.hasOwn(positionals, key) && positionals[key]!.named)
-  );
-}
-
-/** What reads the value of a key that was given as an option: an option, or a positional that replaced it. */
-export function definitionOf({ options, path }: Scope, key: string): Option {
-  const command = path.findLast(({ positionals = {} }) => Object.hasOwn(positionals, key));
-  return options.get(key) ?? toOption(command!.positionals![key]!);
+/** What the selected command takes the value of an option as: a positional of its own can have the key of an inherited one. */
+export function definitionOf({ command, options }: Scope, key: string): Option {
+  const positional = Object.hasOwn(command.positionals ?? {}, key) ? command.positionals![key]! : undefined;
+  return positional && !positional.named ? toOption(positional) : options.get(key)!;
 }
 
 /** Whether both definitions of an option make the same value of the same argument, if they accept it. */
@@ -119,10 +112,9 @@ function extendScope(path: readonly [Command, ...Command[]], parent?: Scope): Sc
     }
   }
 
-  // A command can redeclare an inherited option, or take it as a positional. Its old spellings must then disappear.
-  const isPositional = (key: string): boolean => Object.hasOwn(command.positionals ?? {}, key);
-  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key) && !isPositional(key));
-  const ownNamed = [...own.keys()].filter((key) => isPositional(key));
+  // A command can redeclare an inherited option, whose old spellings must then disappear.
+  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key));
+  const ownNamed = [...own.keys()].filter((key) => Object.hasOwn(command.positionals ?? {}, key));
   return {
     path,
     command,

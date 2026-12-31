@@ -603,27 +603,6 @@ describe('commands', () => {
     expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' does not take the value 'true'");
   });
 
-  test('keeps the conflicts and the repetitions of a named positional that a subcommand replaces', () => {
-    const command: Command = {
-      name: 'tool',
-      repeatedOptions: 'error',
-      options: { all: { type: 'boolean', conflicts: ['file'] } },
-      positionals: { file: { type: 'string', named: true } },
-      commands: [{ name: 'child', positionals: { file: { type: 'string' } } }],
-    };
-
-    for (const argv of [
-      ['--all', '--file', 'a', 'child'],
-      ['--all', 'child', 'a'],
-    ]) {
-      expect(usageError(command, argv).message).toBe("option '--all' cannot be used with option '--file <string>'");
-    }
-    expect(usageError(command, ['--file', 'a', '--file', 'b', 'child']).message).toBe(
-      "option '--file <string>' cannot be repeated"
-    );
-    expect(parse(command, ['--file', 'a', 'child']).args).toEqual({ file: 'a' });
-  });
-
   test('counts the occurrences before a subcommand that allows only one', () => {
     const command: Command = {
       name: 'tool',
@@ -657,7 +636,7 @@ describe('commands', () => {
   test.each<[string, Positional, string[], unknown]>([
     ['variadic', { type: 'string', variadic: true }, ['1', '2'], ['1', '2']],
     ['of another type', { type: 'number' }, ['1'], 1],
-  ])('replaces a named positional with one that is %s', (_, file, words, expected) => {
+  ])('keeps the named positional of a parent from one that is %s', (_, file, words, expected) => {
     const command: Command = {
       name: 'tool',
       positionals: { file: { type: 'string', named: true } },
@@ -665,10 +644,12 @@ describe('commands', () => {
     };
 
     expect(parse(command, ['child', ...words]).args).toEqual({ file: expected });
-    expect(usageError(command, ['--file', '1', 'child', ...words]).message).toBe(
-      "argument 'file' must be given after 'child'"
-    );
-    expect(usageError(command, ['child', '--file', '1']).message).toBe("unknown option '--file'");
+    for (const argv of [
+      ['--file', '1', 'child', ...words],
+      ['child', '--file', '1'],
+    ]) {
+      expect(usageError(command, argv).message).toBe("argument 'file' of 'child' cannot be given as an option");
+    }
   });
 
   test('takes an option redefined with a compatible value before the command too', () => {

@@ -116,7 +116,7 @@ const start = defineCommand({
 
 ### Positionals
 
-Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, `parse`, and `secret` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`. A key cannot be that of an option of the command or its parents. It can be that of a `named` positional of a parent, which it replaces as an option does.
+Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, `parse`, and `secret` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`. A key cannot be that of an option of the command or its parents.
 
 A negative number such as `-5` is a plain word, not an option. Set `optionsFirst` for free text, whose later words can then start with a dash. With the default `doubleDash`, users write `--` before a first word that does.
 

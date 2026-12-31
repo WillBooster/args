@@ -10,7 +10,6 @@ import {
   hasPositionals,
   inherited,
   inheritedFrom,
-  isOption,
   isRunnable,
   readsAlike,
   type Scope,
@@ -134,7 +133,7 @@ class Parser {
     const isStrict = inherited(this.scope, 'repeatedOptions') === 'error';
     for (const key of this.repeated) {
       if (options.get(key)?.once || (isStrict && !canBeRepeated(this.scope, key))) {
-        this.failForRepetition(key, definitionOf(this.scope, key));
+        this.failForRepetition(key, options.get(key)!);
       }
     }
     const positionals = this.assignWords();
@@ -373,8 +372,12 @@ class Parser {
     if (!readsAlike(definition, reader)) {
       // The checks that follow must not add to a value of the wrong shape.
       this.values.delete(key);
-      const label = this.scope.options.has(key) ? `option '${flagLabel(key, definition)}'` : `argument '${key}'`;
-      this.fail(() => `${label} must be given after '${this.scope.command.name}'`);
+      const { command, options } = this.scope;
+      this.fail(() =>
+        options.get(key) === definition
+          ? `option '${flagLabel(key, definition)}' must be given after '${command.name}'`
+          : `argument '${key}' of '${command.name}' cannot be given as an option`
+      );
     } else if (definition.type === 'boolean') {
       if (definition.negation === (text === 'true' ? 'only' : 'forbid')) {
         this.failForValue(flagLabel(key, { ...definition, negation: 'allow' }), String(text));
@@ -450,11 +453,11 @@ class Parser {
 
   private completeOption(key: string, option: Option): void {
     if (this.values.has(key)) {
-      const conflict = option.conflicts?.find((other) => this.values.has(other) && isOption(this.scope, other));
-      if (conflict !== undefined) {
-        const other = definitionOf(this.scope, conflict);
+      const conflict = option.conflicts?.find((other) => this.values.has(other));
+      const other = conflict === undefined ? undefined : this.scope.options.get(conflict);
+      if (other) {
         this.fail(
-          () => `option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict, other)}'`
+          () => `option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict!, other)}'`
         );
       }
       return;
