@@ -20,7 +20,10 @@ export function renderHelp(scope: Scope, compact = false): string {
     command.description && (compact ? command.description : wrap(command.description, 0)),
     formatSection(
       compact ? 'Args' : 'Arguments',
-      positionals.map(([key, positional]) => [longName(key), describe(positional, compactScope)])
+      positionals.map(([key, positional]) => [
+        positionalLabel(key, positional, compact),
+        describe(positional, compactScope),
+      ])
     ),
     formatSection('Commands', commandRows(command)),
     formatSection('Options', optionRows(scope, compact)),
@@ -65,6 +68,11 @@ function formatUsage({ command, path }: Scope): string {
   return `Usage: ${parts.join(' ')}`;
 }
 
+function positionalLabel(key: string, positional: Positional, compact: boolean): string {
+  const name = longName(key);
+  return compact && positional.type === 'number' ? `${name} <number${positional.variadic ? '...' : ''}>` : name;
+}
+
 function commandRows(command: Command): Row[] {
   return (command.commands ?? []).map(({ name, aliases = [], description = '' }) => [
     [name, ...aliases].join(', '),
@@ -83,11 +91,19 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
     if (label) return [label, describe(option, compactScope, conflictTargets?.has(key) ? key : undefined)];
     return [`option key ${key}`, describe(option, compactScope)];
   });
-  if (inherited(scope, 'version') !== undefined) {
-    rows.push([`${versionAlias ? `-${versionAlias}, ` : ''}--version`, 'Print the version']);
-  }
-  if (!compact) rows.push([scope.flags.has('-h') ? '--help' : '-h, --help', 'Print this help']);
+  const versionRow =
+    inherited(scope, 'version') !== undefined
+      ? builtInRow([versionAlias && `-${versionAlias}`, '--version'], 'Print the version', scope)
+      : undefined;
+  if (versionRow) rows.push(versionRow);
+  const helpRow = !compact ? builtInRow(['-h', '--help'], 'Print this help', scope) : undefined;
+  if (helpRow) rows.push(helpRow);
   return rows;
+}
+
+function builtInRow(candidates: readonly (string | undefined)[], description: string, scope: Scope): Row | undefined {
+  const flags = candidates.filter((flag): flag is string => flag !== undefined && !scope.flags.has(flag));
+  return flags.length > 0 ? [flags.join(', '), description] : undefined;
 }
 
 function compactFlagLabel(key: string, option: Option, scope: Scope): string | undefined {
@@ -113,15 +129,15 @@ function renderParsingRules(scope: Scope): string {
   if (!isRunnable(command)) {
     return command.defaultCommand === undefined
       ? ''
-      : `Parsing: see help for default command '${command.defaultCommand}' for its options and parsing rules`;
+      : `Parsing: see help for default command '${command.defaultCommand}' for its arguments, options, and parsing rules`;
   }
   const optionsFirst = Boolean(command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
   const rules = [
-    inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} forwards remaining args`,
+    inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} separates remaining args from positionals`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
-    inherited(scope, 'detachedBooleans') && 'positive booleans accept separate true/false (true only with no negation)',
+    describeBooleanRules(scope),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
 }
@@ -129,9 +145,33 @@ function renderParsingRules(scope: Scope): string {
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
   if (mode === 'positional') return 'unknown options kept as positionals';
   if (mode === 'separate') {
-    return `unknown options${before} forwarded (consuming a following word as value unless =, --no-, or a valued built-in)`;
+    return `unknown options${before} collected separately (taking a following non-option word as value unless =, --no-, or a built-in flag with an attached value)`;
   }
   return false;
+}
+
+function describeBooleanRules(scope: Scope): string | false {
+  const visibleKeys = new Set(
+    [...scope.options].filter(([, option]) => !option.hidden && option.type === 'boolean').map(([key]) => key)
+  );
+  const positives = [...scope.flags.values()].filter((flag) => !flag.negated && visibleKeys.has(flag.key));
+  if (positives.length === 0) return false;
+  const detached = Boolean(inherited(scope, 'detachedBooleans'));
+  const hasNegatable = positives.some(({ option }) => option.type === 'boolean' && option.negation !== 'forbid');
+  if (!hasNegatable) {
+    return detached
+      ? 'positive boolean flags accept =true or separate true only'
+      : 'positive boolean flags accept =true only';
+  }
+  const hasLongNegation = [...scope.flags.values()].some(
+    (flag) =>
+      flag.negated && visibleKeys.has(flag.key) && flag.option.type === 'boolean' && flag.option.negation !== 'only'
+  );
+  const values = detached ? '=true/=false or separate true/false' : '=true/=false';
+  const longNegation = hasLongNegation ? ', and long ones accept --no-<flag>' : '';
+  const hasForbidden = positives.some(({ option }) => option.type === 'boolean' && option.negation === 'forbid');
+  const suffix = hasForbidden ? " ('no negation' accepts only true)" : '';
+  return `positive boolean flags accept ${values}${longNegation}${suffix}`;
 }
 
 function describe(definition: Option | Positional, compactScope?: Scope, optionKey?: string): string {
@@ -141,7 +181,7 @@ function describe(definition: Option | Positional, compactScope?: Scope, optionK
   const notes = [
     optionKey && `key: ${optionKey}`,
     definition.required && 'required',
-    'multiple' in definition && definition.multiple === true && !(compactScope && once) && 'repeatable',
+    isRepeatable(definition) && !(compactScope && once) && 'repeatable',
     compactScope && once && 'once',
     compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
     compactScope &&
@@ -155,6 +195,13 @@ function describe(definition: Option | Positional, compactScope?: Scope, optionK
   ].filter(Boolean);
   const text = compactScope ? definition.description?.replaceAll(/\s*\n\s*/gu, ' ').trim() : definition.description;
   return [text, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
+}
+
+function isRepeatable(definition: Option | Positional): boolean {
+  return (
+    'multiple' in definition &&
+    (definition.multiple === true || (definition.multiple === 'greedy' && definition.valueOptional === 'inline'))
+  );
 }
 
 function formatChoices(definition: Option | Positional, compact: boolean): string | false {

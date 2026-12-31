@@ -86,17 +86,22 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     expect(compactRoot.stdout).not.toContain('\n\n');
 
     const compactRun = await spawnCli(cleanEnv({ CLAUDECODE: '1' }), 'run', '--help');
-    expect(compactRun.stdout).toContain('Parsing: -- forwards remaining args\n');
+    expect(compactRun.stdout).toContain(
+      'Parsing: -- separates remaining args from positionals; positive boolean flags accept =true/=false, and long ones accept --no-<flag>\n'
+    );
     expect(compactRun.stdout).toContain(`--base <ref>: Long. ${'word '.repeat(20)}end\n`);
 
     const compactInspect = await spawnCli(cleanEnv({ CODEX_THREAD_ID: 'thread-1' }), 'inspect', '--help');
     expect(compactInspect.stdout).toContain(
-      'Parsing: everything from the first positional on is literal, including options and --; unknown options kept as positionals; positive booleans accept separate true/false (true only with no negation)\n'
+      "Parsing: everything from the first positional on is literal, including options and --; unknown options kept as positionals; positive boolean flags accept =true/=false or separate true/false, and long ones accept --no-<flag> ('no negation' accepts only true)\n"
     );
+    expect(compactInspect.stdout).toContain('Args:\ncount <number>: Max items\n');
     expect(compactInspect.stdout).toContain('--dry-run: Preview only (key: dryRun; no negation)\n');
+    expect(compactInspect.stdout).toContain('--tag[=<string>]: Filter tag (repeatable)\n');
     expect(compactInspect.stdout).toContain(
       '--format <string>: First line. Second line. (once; allow-dash; conflicts with option keys: dryRun, syncBase)\n'
     );
+    expect(compactInspect.stdout).not.toContain('Print the version');
     expect(compactInspect.stdout).not.toContain('hidden-');
     expect(compactInspect.stdout).not.toContain('--secret');
 
@@ -173,7 +178,9 @@ test('parseOrExit uses compact help for AI agents while parse stays environment-
     `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit(${optionDef}, ['--help']);`,
     { AI_AGENT: '1' }
   );
-  expect(compact).toBe('Usage: tool [options]\nOptions:\n--dry-run: (no negation)\n');
+  expect(compact).toBe(
+    'Usage: tool [options]\nParsing: positive boolean flags accept =true only\nOptions:\n--dry-run: (no negation)\n'
+  );
 
   const pure = await runSnippet(
     `import { CliExit, parse } from ${JSON.stringify(indexUrl)}; try { parse(${optionDef}, ['--help']); } catch (error) { if (error instanceof CliExit) process.stdout.write(error.message); }`,
