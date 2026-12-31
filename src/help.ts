@@ -32,9 +32,18 @@ export function renderHelp(scope: Scope, compact = false): string {
 
 /** How the help and the error messages show an option, e.g. `-o, --out-dir <path>`. */
 export function flagLabel(key: string, option: Option): string {
-  const names = [...aliasesOf(option), longName(key)].toSorted((left, right) => left.length - right.length);
+  return formatValueSuffix(displayFlags(key, option).join(', '), option);
+}
+
+function displayFlags(key: string, option: Option): string[] {
+  const names = [...new Set([...aliasesOf(option), longName(key)])].toSorted(
+    (left, right) => left.length - right.length
+  );
   const negated = option.type === 'boolean' && option.negation === 'only';
-  const flags = names.map((name) => (name.length === 1 ? `-${name}` : `--${negated ? 'no-' : ''}${name}`)).join(', ');
+  return names.map((name) => (name.length === 1 ? `-${name}` : `--${negated ? 'no-' : ''}${name}`));
+}
+
+function formatValueSuffix(flags: string, option: Option): string {
   if (option.type === 'boolean') return flags;
 
   const name = option.placeholder ?? option.type;
@@ -70,15 +79,24 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
   const visible = [...scope.options].filter(([, option]) => !option.hidden);
   const conflictTargets = compact ? collectConflictTargets(visible, scope.options) : undefined;
   const versionAlias = inherited(scope, 'versionAlias');
-  const rows: Row[] = visible.map(([key, option]) => [
-    flagLabel(key, option),
-    describe(option, compactScope, conflictTargets?.has(key) ? key : undefined),
-  ]);
+  const rows: Row[] = visible.map(([key, option]) => {
+    if (!compact) return [flagLabel(key, option), describe(option)];
+    const label = compactFlagLabel(key, option, scope);
+    if (label) return [label, describe(option, compactScope, conflictTargets?.has(key) ? key : undefined)];
+    return [`option key ${key}`, describe(option, compactScope)];
+  });
   if (inherited(scope, 'version') !== undefined) {
     rows.push([`${versionAlias ? `-${versionAlias}, ` : ''}--version`, 'Print the version']);
   }
   if (!compact) rows.push([scope.flags.has('-h') ? '--help' : '-h, --help', 'Print this help']);
   return rows;
+}
+
+function compactFlagLabel(key: string, option: Option, scope: Scope): string | undefined {
+  const accepted = displayFlags(key, option).filter((flag) => scope.flags.get(flag)?.key === key);
+  const flags =
+    accepted.length > 0 ? accepted : [...scope.flags].filter(([, flag]) => flag.key === key).map(([name]) => name);
+  return flags.length > 0 ? formatValueSuffix(flags.join(', '), option) : undefined;
 }
 
 function collectConflictTargets(
