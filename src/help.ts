@@ -67,15 +67,29 @@ function commandRows(command: Command): Row[] {
 
 function optionRows(scope: Scope, compact: boolean): Row[] {
   const compactScope = compact ? scope : undefined;
+  const visible = [...scope.options].filter(([, option]) => !option.hidden);
+  const conflictTargets = compact ? collectConflictTargets(visible, scope.options) : undefined;
   const versionAlias = inherited(scope, 'versionAlias');
-  const rows: Row[] = [...scope.options]
-    .filter(([, option]) => !option.hidden)
-    .map(([key, option]) => [flagLabel(key, option), describe(option, compactScope)]);
+  const rows: Row[] = visible.map(([key, option]) => [
+    flagLabel(key, option),
+    describe(option, compactScope, conflictTargets?.has(key) ? key : undefined),
+  ]);
   if (inherited(scope, 'version') !== undefined) {
     rows.push([`${versionAlias ? `-${versionAlias}, ` : ''}--version`, 'Print the version']);
   }
   if (!compact) rows.push([scope.flags.has('-h') ? '--help' : '-h, --help', 'Print this help']);
   return rows;
+}
+
+function collectConflictTargets(
+  visible: readonly [string, Option][],
+  options: ReadonlyMap<string, Option>
+): Set<string> {
+  const targets = new Set<string>();
+  for (const [, option] of visible) {
+    for (const key of visibleConflicts(option, options)) targets.add(key);
+  }
+  return targets;
 }
 
 function renderParsingRules(scope: Scope): string {
@@ -104,11 +118,12 @@ function describeUnknownOptions(mode: Command['unknownOptions'], before: string)
   return false;
 }
 
-function describe(definition: Option | Positional, compactScope?: Scope): string {
+function describe(definition: Option | Positional, compactScope?: Scope, optionKey?: string): string {
   const secret = 'secret' in definition && definition.secret;
-  const conflicts = compactScope ? visibleConflicts(definition, compactScope) : [];
+  const conflicts = compactScope ? visibleConflicts(definition, compactScope.options) : [];
   const once = 'once' in definition && Boolean(definition.once);
   const notes = [
+    optionKey && `key: ${optionKey}`,
     definition.required && 'required',
     'multiple' in definition && definition.multiple === true && !(compactScope && once) && 'repeatable',
     compactScope && once && 'once',
@@ -116,46 +131,17 @@ function describe(definition: Option | Positional, compactScope?: Scope): string
     compactScope && 'allowDashValue' in definition && definition.allowDashValue && 'allow-dash',
     !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
-    conflicts.length > 0 && `conflicts: ${conflicts.join(', ')}`,
+    conflicts.length > 0 && `conflicts with option keys: ${conflicts.join(', ')}`,
   ].filter(Boolean);
   return [definition.description, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
 }
 
-function visibleConflicts(definition: Option | Positional, scope: Scope): string[] {
+function visibleConflicts(definition: Option | Positional, options: ReadonlyMap<string, Option>): string[] {
   if (!('conflicts' in definition) || !definition.conflicts) return [];
-  const flags: string[] = [];
-  for (const key of definition.conflicts) {
-    const other = scope.options.get(key);
-    if (other && !other.hidden) flags.push(...acceptedFlags(key, scope));
-  }
-  return flags;
-}
-
-function acceptedFlags(key: string, scope: Scope): string[] {
-  const seen = new Set<string>();
-  const labels: string[] = [];
-  const local = preferredRegisteredFlag(key, scope);
-  if (local) {
-    seen.add(local);
-    labels.push(local);
-  }
-  for (let current = scope, ancestor = scope.parent; ancestor; current = ancestor, ancestor = ancestor.parent) {
-    const ancestorOption = ancestor.options.get(key);
-    if (!ancestorOption || ancestorOption.hidden) continue;
-    for (const [name, flag] of ancestor.flags) {
-      if (flag.key !== key || current.flags.get(name)?.key === key || seen.has(name)) continue;
-      seen.add(name);
-      labels.push(`${name} (before ${current.command.name})`);
-    }
-  }
-  return labels;
-}
-
-function preferredRegisteredFlag(key: string, scope: Scope): string | undefined {
-  const registered = [...scope.flags].filter(([, flag]) => flag.key === key);
-  const preferred = registered.filter(([, flag]) => !flag.negated);
-  const pool = preferred.length > 0 ? preferred : registered;
-  return (pool.find(([name]) => name.startsWith('--')) ?? pool[0])?.[0];
+  return [...new Set(definition.conflicts)].filter((key) => {
+    const other = options.get(key);
+    return other !== undefined && !other.hidden;
+  });
 }
 
 function renderCompactSection(title: string, rows: readonly Row[]): string {

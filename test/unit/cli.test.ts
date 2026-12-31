@@ -93,9 +93,9 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     expect(compactInspect.stdout).toContain(
       'Parsing: everything from the first positional on is literal, including options and --; unknown options kept as positionals; positive booleans accept separate true/false (true only with no negation)\n'
     );
-    expect(compactInspect.stdout).toContain('--dry-run: Preview only (no negation)\n');
+    expect(compactInspect.stdout).toContain('--dry-run: Preview only (key: dryRun; no negation)\n');
     expect(compactInspect.stdout).toContain(
-      '--format <string>: First line. Second line. (once; allow-dash; conflicts: --dry-run, --no-sync-base)\n'
+      '--format <string>: First line. Second line. (once; allow-dash; conflicts with option keys: dryRun, syncBase)\n'
     );
     expect(compactInspect.stdout).not.toContain('hidden-');
     expect(compactInspect.stdout).not.toContain('--secret');
