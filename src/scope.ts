@@ -69,6 +69,13 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
+/** Whether the key is that of an option, or was one until a positional replaced the `named` one of a parent. */
+export function isOption({ options, path }: Scope, key: string): boolean {
+  return (
+    options.has(key) || path.some(({ positionals = {} }) => Object.hasOwn(positionals, key) && positionals[key]!.named)
+  );
+}
+
 /** What reads the value of a key that was given as an option: an option, or a positional that replaced it. */
 export function definitionOf({ options, path }: Scope, key: string): Option {
   const command = path.findLast(({ positionals = {} }) => Object.hasOwn(positionals, key));

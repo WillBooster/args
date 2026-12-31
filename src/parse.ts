@@ -10,6 +10,7 @@ import {
   hasPositionals,
   inherited,
   inheritedFrom,
+  isOption,
   isRunnable,
   readsAlike,
   type Scope,
@@ -449,9 +450,7 @@ class Parser {
 
   private completeOption(key: string, option: Option): void {
     if (this.values.has(key)) {
-      const conflict = option.conflicts?.find(
-        (other) => this.values.has(other) && (this.scope.options.has(other) || this.readings.has(other))
-      );
+      const conflict = option.conflicts?.find((other) => this.values.has(other) && isOption(this.scope, other));
       if (conflict !== undefined) {
         const other = definitionOf(this.scope, conflict);
         this.fail(

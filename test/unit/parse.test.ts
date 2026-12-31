@@ -612,9 +612,12 @@ describe('commands', () => {
       commands: [{ name: 'child', positionals: { file: { type: 'string' } } }],
     };
 
-    expect(usageError(command, ['--all', '--file', 'a', 'child']).message).toBe(
-      "option '--all' cannot be used with option '--file <string>'"
-    );
+    for (const argv of [
+      ['--all', '--file', 'a', 'child'],
+      ['--all', 'child', 'a'],
+    ]) {
+      expect(usageError(command, argv).message).toBe("option '--all' cannot be used with option '--file <string>'");
+    }
     expect(usageError(command, ['--file', 'a', '--file', 'b', 'child']).message).toBe(
       "option '--file <string>' cannot be repeated"
     );
