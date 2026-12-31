@@ -118,8 +118,8 @@ class Parser {
     const { command, options, path, repeatable } = this.scope;
     if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
     if (inherited(this.scope, 'repeatedOptions') === 'error') {
-      for (const [key, option] of options) {
-        if (this.repeated.has(key) && !repeatable.has(key)) this.failForRepetition(key, option);
+      for (const key of this.repeated) {
+        if (!repeatable.has(key)) this.failForRepetition(key, options.get(key)!);
       }
     }
     const positionals = this.assignWords();
