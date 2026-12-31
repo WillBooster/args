@@ -13,7 +13,7 @@ Zero-dependency command-line argument parser written in TypeScript.
 ## Usage
 
 ```ts
-import { defineCommand, runCli, UsageError } from '@willbooster/args';
+import { defineCommand, type Options, type Positionals, runCli, UsageError } from '@willbooster/args';
 
 const build = defineCommand({
   name: 'build',
@@ -23,8 +23,10 @@ const build = defineCommand({
     format: { type: 'string', choices: ['esm', 'cjs'], description: 'Module format' },
     external: { type: 'string', multiple: true, description: 'Package to leave out of the bundle' },
     minify: { type: 'boolean', default: true, description: 'Minify the output' },
-  },
-  positionals: { packageDir: { type: 'string', required: true, description: 'Package to build' } },
+  } as const satisfies Options,
+  positionals: {
+    packageDir: { type: 'string', required: true, description: 'Package to build' },
+  } as const satisfies Positionals,
   async run({ packageDir, outDir, format, external, minify }) {
     // packageDir: string, outDir: string, format?: 'esm' | 'cjs', external?: string[], minify: boolean
     if (format === 'cjs' && !minify) throw new UsageError('--no-minify needs --format esm');
@@ -46,7 +48,7 @@ tool build packages/app --out-dir=lib --external react --external zod --no-minif
 tool build --help
 ```
 
-Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments.
+Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments. `as const satisfies Options` and `as const satisfies Positionals` make every unknown property written directly in them a type error, typos included, and without `as const` there, the values of `choices` become `string`.
 
 `runCli` prints the help and the version to stdout and exits with 0. It prints a usage error to stderr and exits with 1. Any other error that a command throws rejects the promise of `runCli`.
 
