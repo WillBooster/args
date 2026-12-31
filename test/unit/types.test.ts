@@ -205,6 +205,32 @@ test('rejects wrong definitions', () => {
   expect(command.name).toBe('tool');
 });
 
+test('rejects properties that the definition does not have', () => {
+  defineCommand({
+    name: 'tool',
+    options: {
+      // @ts-expect-error -- a boolean takes no values to collect.
+      force: { type: 'boolean', multiple: true },
+      // @ts-expect-error -- a number is converted already.
+      retry: { type: 'number', parse: Number },
+    },
+    // @ts-expect-error -- `parse` is the property that validates.
+    positionals: { key: { type: 'string', required: true, schema: /^x$/u } },
+  });
+  const shared = { key: { type: 'string', demandOption: true } } as const;
+  // @ts-expect-error -- the shared option has an unknown property.
+  defineCommand({ name: 'tool', options: { ...shared } });
+  // @ts-expect-error -- a command has no such setting.
+  defineCommand({ name: 'tool', strict: true });
+
+  // @ts-expect-error -- the option has an unknown property.
+  parse({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []);
+  // @ts-expect-error -- the option has an unknown property.
+  parseOrExit({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []);
+  // @ts-expect-error -- the option has an unknown property.
+  void ((): unknown => runCli({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []));
+});
+
 function wrap<C extends Command & { commands?: undefined }>(command: C): [ParseResult<C>, ArgsOf<C>] {
   return [parse(command, []), parseOrExit(command, [])];
 }

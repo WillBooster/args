@@ -148,6 +148,26 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
   onUsageError?(error: UsageError): void;
 }
 
+/**
+ * Rejects a property that no definition of its type has. Inference takes such a property into the inferred type, which
+ * turns off TypeScript's check for excess properties. The condition keeps this type out of the inference.
+ */
+export type KnownProperties<O extends Options, P extends Positionals> = [
+  UnknownProperty<O, Option> | UnknownProperty<P, Positional>,
+] extends [never]
+  ? unknown
+  : { options?: Known<O, Option>; positionals?: Known<P, Positional> };
+
+export type KnownPropertiesOf<C> = C extends Command<infer O, infer P> ? KnownProperties<O, P> : unknown;
+
+type UnknownProperty<D, Definition> = { [K in keyof D]: Exclude<keyof D[K], KnownKey<D[K], Definition>> }[keyof D];
+
+type Known<D, Definition> = {
+  [K in keyof D]: { [Q in keyof D[K]]: Q extends KnownKey<D[K], Definition> ? D[K][Q] : never };
+};
+
+type KnownKey<D, Definition> = D extends { type: infer T } ? keyof Extract<Definition, { type: T }> : never;
+
 /** The arguments a command receives. */
 export type Args<O extends Options, P extends Positionals = Positionals> = Simplify<
   (string extends keyof O ? unknown : OptionValues<O>) & (string extends keyof P ? unknown : PositionalValues<P>)
