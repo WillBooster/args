@@ -72,7 +72,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `choices`        | Allowed values                                                                                                       |
 | `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed             |
 | `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option                          |
-| `once`           | Rejects a second occurrence, also as `--no-x`. `false` lets the last one win. Unset, `repeatedOptions` decides       |
+| `once`           | Rejects a second occurrence, also as `--no-x`. `false` allows it. Unset, `repeatedOptions` decides                   |
 | `conflicts`      | Keys of options that cannot be given together with this one                                                          |
 | `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
 | `allowDashValue` | Accepts a value that starts with a dash                                                                              |
@@ -83,7 +83,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 
 Set `negation: 'forbid'` for a safety flag such as `--dry-run`, also in a subcommand that defines it again, so that no argument appended to a script that contains it can turn it off.
 
-Set `repeatedOptions: 'error'` on a command whose options limit what it deletes, sends, or runs, so that no argument appended to a script replaces a limit that is stated there. Subcommands inherit it, and the setting of the selected command also counts for the options before its name.
+Set `repeatedOptions: 'error'` on a command whose options limit what it deletes, sends, or runs, so that repeating an option in an argument appended to a script is an error instead of replacing the limit stated there. Subcommands inherit it. The setting and the options of the selected command also count for the options before its name, so a subcommand with `'last'` or `once: false` gives up this protection.
 
 A secret value can end up anywhere on a malformed command line, for example as the value of another option. When the selected command, one of its parents, or a subcommand below it declares a `secret`, no error message of this package therefore quotes the command line:
 
@@ -160,7 +160,7 @@ What changes for the users of the command:
 
 - An option without its value and a number that is not a number are errors. yargs passes an empty string or `NaN` on.
 - Values stay as they were typed. yargs turns the positional `1.0` into `1`.
-- The last of repeated options wins unless `multiple`, `once`, or `repeatedOptions` is set. yargs makes an array of them.
+- The last of repeated options wins, unless `multiple` collects them, or `once: true` or `repeatedOptions: 'error'` rejects them. yargs makes an array of them.
 - `--no-x` works only for booleans, and `--flag false` needs `detachedBooleans`.
 - Options of a subcommand must follow its name.
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.

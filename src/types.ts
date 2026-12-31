@@ -21,8 +21,9 @@ interface CommonOption extends ForeignNames {
   /** Leaves the option out of the help. */
   hidden?: boolean;
   /**
-   * Whether a second occurrence in any spelling, `--no-name` included, is rejected (`true`), or the last one wins
-   * (`false`). By default, `repeatedOptions` of the command decides, and `multiple` collects the occurrences.
+   * Whether a second occurrence in any spelling, `--no-name` included, is rejected (`true`) or allowed (`false`). By
+   * default, it is allowed with `multiple`, and `repeatedOptions` of the command decides otherwise. When it is allowed,
+   * `multiple` collects the occurrences, and without it the last one wins.
    */
   once?: boolean;
   /** Keys of options that cannot be given together with this one. */

@@ -80,8 +80,8 @@ class Parser {
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
   private readonly values = new Map<string, unknown>();
-  /** Options whose repetition is an error only if the command that is selected in the end says so. */
-  private readonly repeated = new Map<string, Option>();
+  /** Keys of repeated options. Whether that is an error depends on the command that is selected in the end. */
+  private readonly repeated = new Set<string>();
   private readonly words: string[] = [];
   private rest: readonly string[] = [];
   private readonly unknown: string[] = [];
@@ -119,7 +119,9 @@ class Parser {
     const { command, options, path } = this.scope;
     if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
     if (inherited(this.scope, 'repeatedOptions') === 'error') {
-      for (const [key, option] of this.repeated) this.failForRepetition(key, option);
+      for (const [key, option] of options) {
+        if (this.repeated.has(key) && !canBeRepeated(option)) this.failForRepetition(key, option);
+      }
     }
     const positionals = this.assignWords();
     for (const [key, option] of options) this.completeOption(key, option);
@@ -274,7 +276,7 @@ class Parser {
   private checkRepetition({ key, option }: Flag): void {
     if (!this.values.has(key)) return;
     if (option.once) this.failForRepetition(key, option);
-    else if (!canBeRepeated(option)) this.repeated.set(key, option);
+    else this.repeated.add(key);
   }
 
   private failForRepetition(key: string, option: Option): void {

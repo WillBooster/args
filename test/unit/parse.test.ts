@@ -381,6 +381,20 @@ describe('forwarding', () => {
     }
   });
 
+  test('judges options repeated before a subcommand by how the subcommand defines them', () => {
+    const command = {
+      name: 'cli',
+      repeatedOptions: 'error',
+      options: { level: { type: 'string', once: false }, tag: { type: 'string' } },
+      commands: [{ name: 'sub', options: { level: { type: 'string' }, tag: { type: 'string', once: false } } }],
+    } as const satisfies Command;
+
+    expect(parse(command, ['--tag', 'a', '--tag', 'b', 'sub']).args).toEqual({ tag: 'b' });
+    expect(usageError(command, ['--level', '1', '--level', '2', 'sub']).message).toBe(
+      "option '--level <string>' cannot be repeated"
+    );
+  });
+
   test('lets a subcommand alone reject repeated options, also those before its name', () => {
     const command = {
       name: 'cli',
