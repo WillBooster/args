@@ -205,11 +205,7 @@ function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
 function describeRepetition(scope: Scope): string | false {
   const suffix = scope.command.commands ? ' (the help of a subcommand tells its own rule)' : '';
   if (rejectsRepetition(scope)) return `options cannot be repeated unless marked repeatable${suffix}`;
-  // Only the help of a parent can have told the reader otherwise.
-  return (
-    scope.path.some(({ repeatedOptions }) => repeatedOptions === 'error') &&
-    `options can be repeated unless marked once${suffix}`
-  );
+  return inherited(scope, 'repeatedOptions') === 'last' && `options can be repeated unless marked once${suffix}`;
 }
 
 function rejectsRepetition(scope: Scope): boolean {
