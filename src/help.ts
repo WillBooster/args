@@ -137,7 +137,10 @@ function compactFlagLabel(key: string, option: Option, scope: Scope): string | u
 
 function compactFlags(key: string, option: Option, scope: Scope): string[] {
   const accepted = [...new Set(displayFlags(key, option))].filter((flag) => scope.flags.get(flag)?.key === key);
-  return accepted.length > 0 ? accepted : [...scope.flags].filter(([, flag]) => flag.key === key).map(([name]) => name);
+  if (accepted.length > 0) return accepted;
+  const remaining = [...scope.flags].filter(([, flag]) => flag.key === key);
+  const positives = remaining.filter(([, flag]) => !flag.negated).map(([name]) => name);
+  return positives.length > 0 ? positives : remaining.map(([name]) => name);
 }
 
 function collectConflictTargets(
