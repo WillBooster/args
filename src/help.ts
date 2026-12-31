@@ -257,7 +257,11 @@ function recordBooleanOption(summary: BooleanSummary, key: string, option: Optio
 
 function collectOrphanNegations(key: string, option: Option, positives: readonly string[], scope: Scope): string[] {
   const positiveSet = new Set(positives);
-  return [...new Set([...aliasesOf(option), longName(key)])]
+  const kebab = longName(key);
+  const kebabNegated = scope.flags.get(`--no-${kebab}`);
+  const kebabNegatedOwned = kebabNegated?.key === key && kebabNegated.negated;
+  const names = [...new Set([...aliasesOf(option), kebab, ...(kebabNegatedOwned ? [] : [key])])];
+  return names
     .toSorted((left, right) => left.length - right.length)
     .filter((name) => name.length > 1 && !positiveSet.has(`--${name}`))
     .map((name) => `--no-${name}`)
