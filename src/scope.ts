@@ -11,15 +11,17 @@ export interface Scope {
   path: readonly [Command, ...Command[]];
   command: Command;
   options: ReadonlyMap<string, Option>;
+  /** Keys of the options that are `named` positionals. */
+  namedPositionals: ReadonlySet<string>;
   flags: ReadonlyMap<string, Flag>;
 }
 
 export function createScope(root: Command): Scope {
-  return extendScope([root], new Map());
+  return extendScope([root]);
 }
 
 export function enterCommand(scope: Scope, command: Command): Scope {
-  return extendScope([...scope.path, command], scope.options);
+  return extendScope([...scope.path, command], scope);
 }
 
 /** The value of an inherited setting. */
@@ -57,6 +59,16 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
   return Object.keys(positionals).length > 0;
 }
 
+/**
+ * Whether the option can be given again even where `repeatedOptions` is `'error'`. A `named` positional never can,
+ * whatever its definition carries along. The definition is read only here, because reading it can depend on `parse`.
+ */
+export function canBeRepeated({ namedPositionals, options }: Scope, key: string): boolean {
+  const option = options.get(key);
+  if (!option || namedPositionals.has(key)) return false;
+  return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
+}
+
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
@@ -65,7 +77,7 @@ export function aliasesOf({ alias = [] }: { alias?: string | readonly string[] }
   return typeof alias === 'string' ? [alias] : alias;
 }
 
-function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: ReadonlyMap<string, Option>): Scope {
+function extendScope(path: readonly [Command, ...Command[]], parent?: Scope): Scope {
   const command = path.at(-1)!;
   validateStructure(command);
 
@@ -88,11 +100,16 @@ function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: R
   }
 
   // A command can redeclare an inherited option, whose old spellings must then disappear.
-  const kept = [...inheritedOptions].filter(([key]) => !own.has(key));
+  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key));
+  const ownNamed = [...own.keys()].filter((key) => Object.hasOwn(command.positionals ?? {}, key));
   return {
     path,
     command,
     options: new Map([...own, ...kept]),
+    namedPositionals: new Set([
+      ...ownNamed,
+      ...kept.map(([key]) => key).filter((key) => parent?.namedPositionals.has(key)),
+    ]),
     flags: new Map([...kept.flatMap(([key, option]) => flagsOf(key, option)), ...ownFlags]),
   };
 }

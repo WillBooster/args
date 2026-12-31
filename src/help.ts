@@ -1,4 +1,4 @@
-import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, canBeRepeated, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -17,7 +17,9 @@ interface BooleanSummary {
   booleanPolarity: Map<string, 'negation-only' | 'positive-no-prefix'>;
 }
 
+/** What only the row of an option in the compact help tells. */
 interface CompactOptionExtras {
+  repeatable: boolean;
   optionKey?: string;
   shadowedNegations?: readonly string[];
   orphanNegations?: readonly string[];
@@ -125,15 +127,17 @@ function compactOptionRow(
   booleans?: BooleanSummary
 ): Row {
   const label = compactFlagLabel(key, option, scope);
-  if (!label) return [`option key ${key}`, describe(option, scope)];
-  return [label, describe(option, scope, compactOptionExtras(key, conflictTargets, booleans))];
+  // The help of a command that only groups others tells nothing, because the selected subcommand decides.
+  const repeatable = isRunnable(scope.command) && rejectsRepetition(scope) && canBeRepeated(scope, key);
+  if (!label) return [`option key ${key}`, describe(option, scope, { repeatable })];
+  return [label, describe(option, scope, { ...compactOptionExtras(key, conflictTargets, booleans), repeatable })];
 }
 
 function compactOptionExtras(
   key: string,
   conflictTargets: ReadonlySet<string>,
   booleans?: BooleanSummary
-): CompactOptionExtras {
+): Omit<CompactOptionExtras, 'repeatable'> {
   return {
     optionKey: conflictTargets.has(key) ? key : undefined,
     shadowedNegations: booleans?.hasLongNegation ? booleans.shadowedNegations.get(key) : undefined,
@@ -193,9 +197,20 @@ function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
     inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} separates remaining args from positionals`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
+    [...scope.options.values()].some(({ hidden }) => !hidden) && describeRepetition(scope),
     describeBooleanRules(scope, booleans),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
+}
+
+function describeRepetition(scope: Scope): string | false {
+  const suffix = scope.command.commands ? ' (the help of a subcommand tells its own rule)' : '';
+  if (rejectsRepetition(scope)) return `options cannot be repeated unless marked repeatable${suffix}`;
+  return inherited(scope, 'repeatedOptions') === 'last' && `options can be repeated unless marked once${suffix}`;
+}
+
+function rejectsRepetition(scope: Scope): boolean {
+  return inherited(scope, 'repeatedOptions') === 'error';
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
@@ -303,7 +318,8 @@ function describe(definition: Option | Positional, compactScope?: Scope, extras?
   const notes = [
     extras?.optionKey && `key: ${extras.optionKey}`,
     definition.required && 'required',
-    isRepeatable(definition) && !once && 'repeatable',
+    (compactScope && rejectsRepetition(compactScope) ? extras?.repeatable : isRepeatable(definition) && !once) &&
+      'repeatable',
     ...(compactScope ? compactNotes(definition, compactScope, once, extras) : []),
     !secret && formatChoices(definition, Boolean(compactScope)),
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
@@ -322,7 +338,7 @@ function compactNotes(
   const shadowed = extras?.shadowedNegations;
   const orphans = extras?.orphanNegations;
   return [
-    once && 'once',
+    extras && once && 'once',
     extras?.booleanPolarity === 'negation-only' && 'negation only',
     extras?.booleanPolarity === 'positive-no-prefix' && 'positive flag',
     definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',

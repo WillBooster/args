@@ -20,7 +20,12 @@ interface CommonOption extends ForeignNames {
   description?: string;
   /** Leaves the option out of the help. */
   hidden?: boolean;
-  /** Rejects a second occurrence in any spelling, `--no-name` included, instead of letting the last one win. */
+  /**
+   * Whether a second occurrence in any spelling, `--no-name` included, is rejected (`true`) or allowed (`false`). By
+   * default, it is allowed with `multiple`, and `repeatedOptions` of the command decides otherwise. When it is allowed,
+   * `multiple` collects the occurrences, and without it the last one wins, whose `parse` gets the previous result and
+   * can combine both.
+   */
   once?: boolean;
   /** Keys of options that cannot be given together with this one. */
   conflicts?: readonly string[];
@@ -149,6 +154,13 @@ export interface Command<O extends Options = Options, P extends Positionals = Po
    * forbids its negation. Subcommands inherit it.
    */
   detachedBooleans?: boolean;
+  /**
+   * What to do with an option or a `named` positional that is given again: report it (`'error'`), or allow it (`'last'`,
+   * default), where the last one wins unless `parse` or a `variadic` positional combines the values. An option with
+   * `multiple` or `once` follows those instead. Subcommands inherit it, and the setting of the selected command also
+   * counts for the options before its name.
+   */
+  repeatedOptions?: 'last' | 'error';
   /** Runs after parsing and before `check` and `run`, also when a subcommand is selected. */
   before?(args: Args<O, P>, context: Context): void | Promise<void>;
   /** Rejects a combination of arguments by throwing. */

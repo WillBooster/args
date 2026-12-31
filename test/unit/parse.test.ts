@@ -328,6 +328,88 @@ describe('forwarding', () => {
     expect(() => parse(negatable, ['--no-wait', '--no-wait'])).toThrow('cannot be repeated');
   });
 
+  test('rejects every repeated option of a command that says so', () => {
+    const command = {
+      name: 'cli',
+      repeatedOptions: 'error',
+      options: { budget: { type: 'string', alias: 'b' }, dryRun: { type: 'boolean', alias: 'd' } },
+      commands: [
+        {
+          name: 'run',
+          options: {
+            tag: { type: 'string', multiple: true },
+            input: { type: 'string', multiple: 'greedy' },
+            label: { type: 'string', multiple: true, once: true },
+            sum: {
+              type: 'string',
+              once: false,
+              parse: (value, previous) => Number(value) + Number(previous ?? 0),
+            },
+          },
+          positionals: {
+            target: { type: 'string', named: true },
+            files: { type: 'string', named: true, variadic: true },
+          },
+        },
+        { name: 'free', repeatedOptions: 'last' },
+      ],
+    } as const satisfies Command;
+
+    for (const [argv, args] of [
+      [['run', '--budget', '15', '-d', 'app'], { budget: '15', dryRun: true, target: 'app' }],
+      [['run', '--tag', 'a', '--tag', 'b'], { tag: ['a', 'b'] }],
+      [['run', '--input', 'a', '--input', 'b'], { input: ['a', 'b'] }],
+      [['run', '--sum', '1', '--sum', '2'], { sum: 3 }],
+      [['run', '--files', 'a', 'b'], { files: ['a', 'b'] }],
+      [['--budget', '1', '--budget', '2', 'free', '-dd'], { budget: '2', dryRun: true }],
+    ] as const) {
+      expect(parse(command, argv).args).toMatchObject(args);
+    }
+    for (const [argv, label] of [
+      [['run', '--budget', '15', '--budget=60'], '-b, --budget <string>'],
+      [['run', '-b15', '--budget', '15'], '-b, --budget <string>'],
+      [['--budget', '15', 'run', '--budget', '60'], '-b, --budget <string>'],
+      [['--budget', '15', '--budget', '60', 'run'], '-b, --budget <string>'],
+      [['run', '--dry-run', '--no-dry-run'], '-d, --dry-run'],
+      [['run', '--dry-run', '--dry-run=false'], '-d, --dry-run'],
+      [['run', '-dd'], '-d, --dry-run'],
+      [['run', '--label', 'a', '--label', 'b'], '--label <string>'],
+      [['run', '--target', 'a', '--target', 'b'], '--target <string>'],
+      [['run', '--files', 'a', '--files', 'b'], '--files <string...>'],
+    ] as const) {
+      expect(usageError(command, [...argv]).message).toBe(`option '${label}' cannot be repeated`);
+    }
+  });
+
+  test('judges options repeated before a subcommand by how the subcommand defines them', () => {
+    const command = {
+      name: 'cli',
+      repeatedOptions: 'error',
+      options: { level: { type: 'string', once: false }, tag: { type: 'string' } },
+      commands: [{ name: 'sub', options: { level: { type: 'string' }, tag: { type: 'string', once: false } } }],
+    } as const satisfies Command;
+
+    expect(parse(command, ['--tag', 'a', '--tag', 'b', 'sub']).args).toEqual({ tag: 'b' });
+    expect(usageError(command, ['--level', '1', '--level', '2', 'sub']).message).toBe(
+      "option '--level <string>' cannot be repeated"
+    );
+  });
+
+  test('lets a subcommand alone reject repeated options, also those before its name', () => {
+    const command = {
+      name: 'cli',
+      options: { budget: { type: 'string' } },
+      commands: [{ name: 'strict', repeatedOptions: 'error' }, { name: 'free' }],
+    } as const satisfies Command;
+
+    expect(parse(command, ['--budget', '1', '--budget', '2', 'free']).args).toEqual({
+      budget: '2',
+    });
+    expect(usageError(command, ['--budget', '1', '--budget', '2', 'strict']).message).toBe(
+      "option '--budget <string>' cannot be repeated"
+    );
+  });
+
   test('takes an inline value only from the same argument', () => {
     const command = {
       name: 'cli',
