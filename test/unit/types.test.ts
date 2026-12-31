@@ -5,9 +5,11 @@ import {
   type ArgsOf,
   type Command,
   defineCommand,
+  type Options,
   parse,
   parseOrExit,
   type ParseResult,
+  type Positionals,
   runCli,
 } from '../../src/index.js';
 
@@ -204,6 +206,85 @@ test('rejects wrong definitions', () => {
   });
   expect(command.name).toBe('tool');
 });
+
+test('rejects names of properties from yargs and zod', () => {
+  const command = defineCommand({
+    name: 'tool',
+    options: {
+      // @ts-expect-error -- the property is `parse`.
+      since: { type: 'string', schema: {} },
+      // @ts-expect-error -- the property is `parse`.
+      until: { type: 'string', validate: () => true },
+      // @ts-expect-error -- the property is `parse`.
+      retry: { type: 'number', coerce: Number },
+      // @ts-expect-error -- the property is `description`.
+      force: { type: 'boolean', describe: 'Overwrite files' },
+      // @ts-expect-error -- the property is `required`.
+      outDir: { type: 'string', demandOption: true },
+    },
+    positionals: {
+      // @ts-expect-error -- the property is `parse`.
+      file: { type: 'string', schema: {} },
+      // @ts-expect-error -- the property is `description`.
+      count: { type: 'number', describe: 'Number of files' },
+    },
+  });
+  expect(command.name).toBe('tool');
+});
+
+test('accepts definitions of type any and helpers that are generic in the options', () => {
+  // oxlint-disable-next-line typescript/no-explicit-any -- the case is a definition without types.
+  const untyped: any = { type: 'string' };
+  const command = defineCommand({
+    name: 'tool',
+    options: { since: untyped, retry: { type: untyped.type, parse: Number } },
+    positionals: { mode: { type: untyped.type, choices: ['fast', 'safe'] } },
+  });
+  expect(parse(command, ['--retry', '3', 'fast']).args as unknown).toEqual({ retry: 3, mode: 'fast' });
+  expect(withOptions({ all: { type: 'boolean' } }).name).toBe('tool');
+  expect(redefine(command).name).toBe('tool');
+});
+
+test('reports an unknown property with `satisfies` and keeps the inferred types', () => {
+  const command = defineCommand({
+    name: 'tool',
+    options: {
+      mode: { type: 'string', choices: ['fast', 'safe'] },
+      level: { type: 'string', choices: ['low', 'high'], default: 'low' },
+      outDir: { type: 'string', required: true },
+      retry: { type: 'number', default: 3 },
+      ignore: { type: 'string', multiple: true, default: ['.git'] },
+      since: { type: 'string', parse: (value) => new Date(value) },
+      // @ts-expect-error -- the property is `parse`.
+      until: { type: 'string', pares: Number },
+    } as const satisfies Options,
+    positionals: {
+      target: { type: 'string', choices: ['web', 'node'], default: 'web' },
+      // @ts-expect-error -- the property is `required`.
+      file: { type: 'string', requird: true },
+    } as const satisfies Positionals,
+  });
+  expectTypeOf<ArgsOf<typeof command>>().toEqualTypeOf<{
+    mode?: 'fast' | 'safe';
+    level: 'low' | 'high';
+    outDir: string;
+    retry: number;
+    ignore: string[];
+    since?: Date;
+    until?: string;
+    target: 'web' | 'node';
+    file?: string;
+  }>();
+  expect(command.name).toBe('tool');
+});
+
+function withOptions<O extends Options>(options: O): Command<O> {
+  return defineCommand({ name: 'tool', options });
+}
+
+function redefine<O extends Options>(command: Command<O>): Command<O> {
+  return defineCommand(command);
+}
 
 function wrap<C extends Command & { commands?: undefined }>(command: C): [ParseResult<C>, ArgsOf<C>] {
   return [parse(command, []), parseOrExit(command, [])];

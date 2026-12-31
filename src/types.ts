@@ -1,6 +1,20 @@
 import type { UsageError } from './errors.js';
 
-interface CommonOption {
+/** Names from yargs and zod, declared so that using one is a type error instead of being ignored. */
+interface ForeignNames {
+  /** Use `parse`. */
+  coerce?: never;
+  /** Use `required`. */
+  demandOption?: never;
+  /** Use `description`. */
+  describe?: never;
+  /** Use `parse`. */
+  schema?: never;
+  /** Use `parse`, or `check` of the command. */
+  validate?: never;
+}
+
+interface CommonOption extends ForeignNames {
   /** Other spellings: a single letter becomes `-x`, and a longer name `--name`. */
   alias?: string | readonly string[];
   description?: string;
@@ -73,7 +87,7 @@ export interface StringOption extends ValueOption, StringValue {}
 export interface NumberOption extends ValueOption, NumberValue {}
 export type Option = BooleanOption | StringOption | NumberOption;
 
-interface CommonPositional extends Secrecy {
+interface CommonPositional extends ForeignNames, Secrecy {
   description?: string;
   required?: boolean;
   /** Takes all the remaining words as an array. Only the last positional can be variadic. */
