@@ -18,6 +18,7 @@ interface BooleanSummary {
 }
 
 interface CompactOptionExtras {
+  isPositional?: true;
   optionKey?: string;
   shadowedNegations?: readonly string[];
   orphanNegations?: readonly string[];
@@ -40,7 +41,7 @@ export function renderHelp(scope: Scope, compact = false): string {
       compact ? 'Args' : 'Arguments',
       positionals.map(([key, positional]) => [
         positionalLabel(key, positional, compact),
-        describe(positional, compactScope),
+        describe(positional, compactScope, compact ? { isPositional: true } : undefined),
       ])
     ),
     formatSection('Commands', commandRows(command)),
@@ -314,11 +315,16 @@ function classifyLongNegations(
 
 function describe(definition: Option | Positional, compactScope?: Scope, extras?: CompactOptionExtras): string {
   const secret = 'secret' in definition && definition.secret;
-  const once = 'once' in definition && Boolean(definition.once);
+  // A positional can carry along the fields of an option whose definition it reuses.
+  const isOption = !extras?.isPositional;
+  const once = isOption && 'once' in definition && Boolean(definition.once);
   const notes = [
     extras?.optionKey && `key: ${extras.optionKey}`,
     definition.required && 'required',
-    (compactScope && rejectsRepetition(compactScope) ? canBeRepeated(definition) : isRepeatable(definition) && !once) &&
+    isOption &&
+      (compactScope && rejectsRepetition(compactScope)
+        ? canBeRepeated(definition)
+        : isRepeatable(definition) && !once) &&
       'repeatable',
     ...(compactScope ? compactNotes(definition, compactScope, once, extras) : []),
     !secret && formatChoices(definition, Boolean(compactScope)),
