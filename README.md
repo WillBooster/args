@@ -70,7 +70,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `choices`        | Allowed values                                                                                                       |
 | `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed             |
 | `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option                          |
-| `once`           | Rejects a second occurrence. Otherwise the last one wins                                                             |
+| `once`           | Rejects a second occurrence, also of a boolean and as `--no-x`. Otherwise the last one wins                          |
 | `conflicts`      | Keys of options that cannot be given together with this one                                                          |
 | `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
 | `allowDashValue` | Accepts a value that starts with a dash                                                                              |
@@ -155,7 +155,7 @@ What changes for the users of the command:
 
 - An option without its value and a number that is not a number are errors. yargs passes an empty string or `NaN` on.
 - Values stay as they were typed. yargs turns the positional `1.0` into `1`.
-- The last of repeated options wins unless `multiple` is set. yargs makes an array of them.
+- The last of repeated options wins unless `multiple` or `once` is set. yargs makes an array of them.
 - `--no-x` works only for booleans, and `--flag false` needs `detachedBooleans`.
 - Options of a subcommand must follow its name.
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
