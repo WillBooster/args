@@ -160,18 +160,25 @@ export type KnownProperties<O extends Options, P extends Positionals> = [
 
 export type KnownPropertiesOf<C> = C extends Command<infer O, infer P> ? KnownProperties<O, P> : unknown;
 
-type UnknownProperty<D, Definition> = { [K in keyof D]: UnknownKey<D[K], Definition> }[keyof D];
+type UnknownProperty<D, Definition> = { [K in keyof D]-?: UnknownKey<D[K], Definition> }[keyof D];
 
-type Known<D, Definition> = {
-  [K in keyof D]: { [Q in keyof D[K]]: Q extends UnknownKey<D[K], Definition> ? never : D[K][Q] };
-};
+type Known<D, Definition> = { [K in keyof D]: KnownPart<D[K], Definition> };
 
-/** Checks each branch of a conditional definition by itself. TypeScript adds the other branch's keys as `undefined`. */
-type UnknownKey<D, Definition> = D extends { type: infer T }
-  ? {
-      [K in keyof D]-?: D[K] extends undefined ? never : Exclude<K, keyof Extract<Definition, { type: T }>>;
-    }[keyof D]
-  : never;
+type KnownPart<D, Definition> = D extends { type: unknown }
+  ? { [K in keyof D]: K extends UnknownKey<D, Definition> ? never : D[K] }
+  : D;
+
+/**
+ * Checks each branch of a conditional definition by itself. TypeScript adds the keys of the other branches as
+ * `undefined`. A type with an index signature, such as `Option & Record<string, unknown>`, is not checked.
+ */
+type UnknownKey<D, Definition> = string extends keyof D
+  ? never
+  : D extends { type: infer T }
+    ? {
+        [K in keyof D]-?: D[K] extends undefined ? never : Exclude<K, keyof Extract<Definition, { type: T }>>;
+      }[keyof D]
+    : never;
 
 /** The arguments a command receives. */
 export type Args<O extends Options, P extends Positionals = Positionals> = Simplify<

@@ -228,6 +228,11 @@ test('rejects properties that the definition does not have', () => {
   const retry = { ...since, type: 'number', parse: Number } as const;
   // @ts-expect-error -- only a string has `parse`, also in a definition that depends on a condition.
   defineCommand({ name: 'tool', options: { retry: process.argv.length > 0 ? since : retry } });
+  defineCommand({ name: 'tool', options: process.argv.length > 0 ? { since } : {} });
+  // @ts-expect-error -- an option that may be absent has an unknown property.
+  defineCommand({ name: 'tool', options: { ...(process.argv.length > 0 ? shared : {}) } });
+  const open: { type: 'string' } & Record<string, unknown> = { type: 'string' };
+  defineCommand({ name: 'tool', options: { open } });
   // @ts-expect-error -- a command has no such setting.
   defineCommand({ name: 'tool', strict: true });
 
