@@ -316,6 +316,7 @@ describe('forwarding', () => {
       ['run', '--dry-run', 'false', '--dry-run', 'true'],
       ['run', '-d', '--dry-run'],
       ['run', '-dd'],
+      ['run', '-ddv'],
       ['run', '-dvd'],
       ['run', '-dvd=true'],
       ['--dry-run', 'run', '--dry-run'],
