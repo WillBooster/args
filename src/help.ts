@@ -144,7 +144,11 @@ function describe(definition: Option | Positional, compactScope?: Scope, optionK
     'multiple' in definition && definition.multiple === true && !(compactScope && once) && 'repeatable',
     compactScope && once && 'once',
     compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
-    compactScope && 'allowDashValue' in definition && definition.allowDashValue && 'allow-dash',
+    compactScope &&
+      'allowDashValue' in definition &&
+      definition.allowDashValue &&
+      definition.valueOptional !== 'inline' &&
+      'allow-dash',
     !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
     conflicts.length > 0 && `conflicts with option keys: ${conflicts.join(', ')}`,
