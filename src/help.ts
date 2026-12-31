@@ -13,6 +13,7 @@ interface BooleanSummary {
   hasForbidden: boolean;
   hasLongNegation: boolean;
   shadowedNegations: Map<string, string[]>;
+  booleanPolarity: Map<string, 'negation-only' | 'positive-no-prefix'>;
 }
 
 export function renderHelp(scope: Scope, compact = false): string {
@@ -117,7 +118,10 @@ function compactOptionRow(
 ): Row {
   const label = compactFlagLabel(key, option, scope);
   const shadowed = booleans?.hasLongNegation ? booleans.shadowedNegations.get(key) : undefined;
-  if (label) return [label, describe(option, scope, conflictTargets.has(key) ? key : undefined, shadowed)];
+  const polarity = booleans?.booleanPolarity.get(key);
+  if (label) {
+    return [label, describe(option, scope, conflictTargets.has(key) ? key : undefined, shadowed, polarity)];
+  }
   return [`option key ${key}`, describe(option, scope)];
 }
 
@@ -150,9 +154,13 @@ function collectConflictTargets(
 function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
   const { command } = scope;
   if (!isRunnable(command)) {
-    return command.defaultCommand === undefined
-      ? ''
-      : `Parsing: see help for default command '${command.defaultCommand}' for its arguments, options, and parsing rules`;
+    const booleanRule = describeBooleanRules(scope, booleans, 'before a subcommand, ');
+    const rules = [
+      booleanRule,
+      command.defaultCommand !== undefined &&
+        `see help for default command '${command.defaultCommand}' for its arguments, options, and parsing rules`,
+    ].filter(Boolean);
+    return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
   }
   const optionsFirst = Boolean(command.optionsFirst);
   const beforePositional = optionsFirst ? ' before the first positional' : '';
@@ -173,42 +181,55 @@ function describeUnknownOptions(mode: Command['unknownOptions'], before: string)
   return false;
 }
 
-function describeBooleanRules(scope: Scope, booleans: BooleanSummary): string | false {
+function describeBooleanRules(scope: Scope, booleans: BooleanSummary, prefix = ''): string | false {
   if (!booleans.hasPositive) return false;
   const detached = Boolean(inherited(scope, 'detachedBooleans'));
   if (!booleans.hasNegatable) {
     return detached
-      ? 'positive boolean flags accept =true or separate true only'
-      : 'positive boolean flags accept =true only';
+      ? `${prefix}positive boolean flags accept =true or separate true only`
+      : `${prefix}positive boolean flags accept =true only`;
   }
   const values = detached ? '=true/=false or separate true/false' : '=true/=false';
   const unlessNoted = booleans.shadowedNegations.size > 0 ? ' unless noted' : '';
   const longNegation = booleans.hasLongNegation ? `, and long ones accept --no-<flag>${unlessNoted}` : '';
   const suffix = booleans.hasForbidden ? " ('no negation' accepts only true)" : '';
-  return `positive boolean flags accept ${values}${longNegation}${suffix}`;
+  return `${prefix}positive boolean flags accept ${values}${longNegation}${suffix}`;
 }
 
 function summarizeBooleans(scope: Scope): BooleanSummary {
-  let hasPositive = false;
-  let hasNegatable = false;
-  let hasForbidden = false;
-  let hasLongNegation = false;
-  const shadowedNegations = new Map<string, string[]>();
+  const summary: BooleanSummary = {
+    hasPositive: false,
+    hasNegatable: false,
+    hasForbidden: false,
+    hasLongNegation: false,
+    shadowedNegations: new Map(),
+    booleanPolarity: new Map(),
+  };
   for (const [key, option] of scope.options) {
-    if (option.hidden || option.type !== 'boolean') continue;
-    const positives = compactFlags(key, option, scope).filter((flag) => scope.flags.get(flag)?.negated === false);
-    if (positives.length === 0) continue;
-    hasPositive = true;
-    if (option.negation === 'forbid') {
-      hasForbidden = true;
-      continue;
-    }
-    hasNegatable = true;
-    const { hasUnshadowed, shadowed } = classifyLongNegations(key, positives, scope);
-    if (hasUnshadowed) hasLongNegation = true;
-    if (shadowed.length > 0) shadowedNegations.set(key, shadowed);
+    if (!option.hidden && option.type === 'boolean') recordBooleanOption(summary, key, option, scope);
   }
-  return { hasPositive, hasNegatable, hasForbidden, hasLongNegation, shadowedNegations };
+  return summary;
+}
+
+function recordBooleanOption(summary: BooleanSummary, key: string, option: Option, scope: Scope): void {
+  const flags = compactFlags(key, option, scope);
+  const positives = flags.filter((flag) => scope.flags.get(flag)?.negated === false);
+  if (positives.length === 0) {
+    if (flags.length > 0 && flags.every((flag) => scope.flags.get(flag)?.negated === true)) {
+      summary.booleanPolarity.set(key, 'negation-only');
+    }
+    return;
+  }
+  summary.hasPositive = true;
+  if (positives.some((flag) => flag.startsWith('--no-'))) summary.booleanPolarity.set(key, 'positive-no-prefix');
+  if (option.type === 'boolean' && option.negation === 'forbid') {
+    summary.hasForbidden = true;
+    return;
+  }
+  summary.hasNegatable = true;
+  const { hasUnshadowed, shadowed } = classifyLongNegations(key, positives, scope);
+  if (hasUnshadowed) summary.hasLongNegation = true;
+  if (shadowed.length > 0) summary.shadowedNegations.set(key, shadowed);
 }
 
 function classifyLongNegations(
@@ -232,29 +253,43 @@ function describe(
   definition: Option | Positional,
   compactScope?: Scope,
   optionKey?: string,
-  shadowedNegations?: readonly string[]
+  shadowedNegations?: readonly string[],
+  booleanPolarity?: 'negation-only' | 'positive-no-prefix'
 ): string {
   const secret = 'secret' in definition && definition.secret;
-  const conflicts = compactScope ? visibleConflicts(definition, compactScope.options) : [];
   const once = 'once' in definition && Boolean(definition.once);
   const notes = [
     optionKey && `key: ${optionKey}`,
     definition.required && 'required',
     isRepeatable(definition) && !once && 'repeatable',
-    compactScope && once && 'once',
-    compactScope && definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
-    shadowedNegations && shadowedNegations.length > 0 && `no ${shadowedNegations.join(', ')}`,
-    compactScope &&
-      'allowDashValue' in definition &&
-      definition.allowDashValue &&
-      definition.valueOptional !== 'inline' &&
-      'allow-dash',
+    ...(compactScope ? compactNotes(definition, compactScope, once, shadowedNegations, booleanPolarity) : []),
     !secret && formatChoices(definition, Boolean(compactScope)),
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
-    conflicts.length > 0 && `conflicts with option keys: ${conflicts.join(', ')}`,
   ].filter(Boolean);
   const text = compactScope ? definition.description?.replaceAll(/\s*\n\s*/gu, ' ').trim() : definition.description;
   return [text, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
+}
+
+function compactNotes(
+  definition: Option | Positional,
+  scope: Scope,
+  once: boolean,
+  shadowedNegations?: readonly string[],
+  booleanPolarity?: 'negation-only' | 'positive-no-prefix'
+): (string | false | undefined)[] {
+  const conflicts = visibleConflicts(definition, scope.options);
+  return [
+    once && 'once',
+    booleanPolarity === 'negation-only' && 'negation only',
+    booleanPolarity === 'positive-no-prefix' && 'positive flag',
+    definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',
+    shadowedNegations && shadowedNegations.length > 0 && `no ${shadowedNegations.join(', ')}`,
+    'allowDashValue' in definition &&
+      definition.allowDashValue &&
+      definition.valueOptional !== 'inline' &&
+      'allow-dash',
+    conflicts.length > 0 && `conflicts with option keys: ${conflicts.join(', ')}`,
+  ];
 }
 
 function isRepeatable(definition: Option | Positional): boolean {
