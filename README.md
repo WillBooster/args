@@ -55,6 +55,8 @@ Two functions parse without running a command:
 - `parseOrExit(command)` returns the arguments of a command without subcommands, and prints and exits as `runCli` does. It calls `check`, which must be synchronous, but neither `before` nor `run`.
 - `parse(command, argv)` has no side effects. It throws `UsageError`, or `CliExit` when the help or the version is requested. It calls no function of the command but `onUsageError` and the `parse` of a value.
 
+When `runCli` or `parseOrExit` detects an AI coding agent subprocess, `--help` prints a compact single-line-per-entry format that includes parser rules and option constraints, unless a test-environment variable (`NODE_ENV=test`, `VITEST`, `JEST_WORKER_ID`, or `NODE_TEST_CONTEXT`) is set. Set `AI_AGENT=0` to force the human format, or set `AI_AGENT=1` with those test-environment variables unset to force the compact format.
+
 ### Options
 
 Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and a key of one letter is a short option such as `-c`. Values can be given as `--name value`, `--name=value`, `-n value`, `-nvalue`, and `-n=value`, and short booleans can be combined as in `-abc`. `--name=` gives a string option the empty string.

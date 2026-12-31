@@ -77,6 +77,48 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     expect(Math.max(...stdout.split('\n').map(({ length }) => length))).toBeLessThanOrEqual(80);
   });
 
+  test('prints compact help only for high-precision AI agent subprocesses', async () => {
+    const compactRoot = await spawnCli(cleanEnv({ AI_AGENT: '1' }), '--help');
+    expect(compactRoot).toMatchObject({ exitCode: 0, stderr: '' });
+    expect(compactRoot.stdout).toContain('Usage: tool [options] <command>\n');
+    expect(compactRoot.stdout).toContain('run, r: Run a file More details for the run command.\n');
+    expect(compactRoot.stdout).not.toContain('-h, --help');
+    expect(compactRoot.stdout).not.toContain('\n\n');
+
+    const compactRun = await spawnCli(cleanEnv({ CLAUDECODE: '1' }), 'run', '--help');
+    expect(compactRun.stdout).toContain('Parsing: -- forwards remaining args\n');
+    expect(compactRun.stdout).toContain(`--base <ref>: Long. ${'word '.repeat(20)}end\n`);
+
+    const compactInspect = await spawnCli(cleanEnv({ CODEX_THREAD_ID: 'thread-1' }), 'inspect', '--help');
+    expect(compactInspect.stdout).toContain(
+      'Parsing: everything from the first positional on is literal, including options and --; unknown options kept as positionals; positive booleans accept separate true/false (true only with no negation)\n'
+    );
+    expect(compactInspect.stdout).toContain('--dry-run: Preview only (key: dryRun; no negation)\n');
+    expect(compactInspect.stdout).toContain(
+      '--format <string>: First line. Second line. (once; allow-dash; conflicts with option keys: dryRun, syncBase)\n'
+    );
+    expect(compactInspect.stdout).not.toContain('hidden-');
+    expect(compactInspect.stdout).not.toContain('--secret');
+
+    for (const humanEnv of [
+      {},
+      { AI_AGENT: '0', CLAUDECODE: '1', ANTIGRAVITY_AGENT: '1' },
+      { NODE_ENV: 'test', AI_AGENT: 'github_copilot_vscode_agent', CLAUDECODE: '1' },
+      {
+        CODEX_SANDBOX: 'seatbelt',
+        CODEX_SANDBOX_NETWORK_DISABLED: '1',
+        OPENCODE: '1',
+        OPENCODE_TERMINAL: '1',
+        CLINE_ACTIVE: 'true',
+      },
+      { CURSOR_TRACE_ID: 'trace-1', TERM_PROGRAM: 'kiro', REPL_ID: 'repl-1', JUNIE_DATA: '/tmp', GOOSE_PROVIDER: 'x' },
+    ]) {
+      const { stdout } = await spawnCli(cleanEnv(humanEnv), 'run', '--help');
+      expect(stdout).toContain('Arguments:\n');
+      expect(stdout).toContain('-h, --help');
+    }
+  });
+
   test('prints a help larger than the buffer of a pipe completely', async () => {
     const { stdout } = await run('large', '--help');
     expect(stdout).toEndWith('Print this help\n');
@@ -98,7 +140,22 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
   });
 
   async function run(...argv: string[]): Promise<{ exitCode: number; stderr: string; stdout: string }> {
-    const child = Bun.spawn([runtime, path.join(outDir, 'cli.mjs'), ...argv], { stderr: 'pipe', stdout: 'pipe' });
+    return await spawnCli(cleanEnv({}), ...argv);
+  }
+
+  async function spawnCli(
+    env: Record<string, string | undefined> | undefined,
+    ...argv: string[]
+  ): Promise<{ exitCode: number; stderr: string; stdout: string }> {
+    const args =
+      runtime === 'bun'
+        ? ['--no-env-file', path.join(outDir, 'cli.mjs'), ...argv]
+        : [path.join(outDir, 'cli.mjs'), ...argv];
+    const child = Bun.spawn([runtime, ...args], {
+      env,
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
     const [exitCode, stderr, stdout] = await Promise.all([
       child.exited,
       new Response(child.stderr).text(),
@@ -107,6 +164,56 @@ describe.each(['node', 'bun'])('runCli on %s', (runtime) => {
     return { exitCode, stderr, stdout };
   }
 });
+
+test('parseOrExit uses compact help for AI agents while parse stays environment-independent', async () => {
+  const indexUrl = new URL('../../src/index.ts', import.meta.url).href;
+  const optionDef = "{ name: 'tool', options: { dryRun: { type: 'boolean', negation: 'forbid' } } }";
+
+  const compact = await runSnippet(
+    `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit(${optionDef}, ['--help']);`,
+    { AI_AGENT: '1' }
+  );
+  expect(compact).toBe('Usage: tool [options]\nOptions:\n--dry-run: (no negation)\n');
+
+  const pure = await runSnippet(
+    `import { CliExit, parse } from ${JSON.stringify(indexUrl)}; try { parse(${optionDef}, ['--help']); } catch (error) { if (error instanceof CliExit) process.stdout.write(error.message); }`,
+    { AI_AGENT: '1' }
+  );
+  expect(pure).toContain('-h, --help');
+});
+
+async function runSnippet(code: string, overrides: Record<string, string | undefined>): Promise<string> {
+  const child = Bun.spawn(['bun', '--no-env-file', '-e', code], {
+    env: cleanEnv(overrides),
+    stderr: 'pipe',
+    stdout: 'pipe',
+  });
+  const [exitCode, stderr, stdout] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+    new Response(child.stdout).text(),
+  ]);
+  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: '' });
+  return stdout;
+}
+
+function cleanEnv(overrides: Record<string, string | undefined>): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (
+      value !== undefined &&
+      !/^(?:BUN_OPTIONS|NODE_ENV|VITEST|JEST_WORKER_ID|NODE_TEST_CONTEXT|AI_AGENT|CLAUDECODE|CODEX_|GEMINI_CLI|ANTIGRAVITY_|CURSOR_|COPILOT_|CLINE_ACTIVE|OPENCODE|AUGMENT_AGENT|AMP_CURRENT_THREAD_ID)/u.test(
+        key
+      )
+    ) {
+      env[key] = value;
+    }
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}
 
 test('parseOrExit reports what check rejects', () => {
   const command = {
