@@ -46,7 +46,7 @@ tool build packages/app --out-dir=lib --external react --external zod --no-minif
 tool build --help
 ```
 
-Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments.
+Write `options` and `positionals` before the functions of a command, so that TypeScript can infer the arguments. A function that is generic in its options returns `Command<O>` without `defineCommand`, which rejects unknown properties and cannot check them there.
 
 `runCli` prints the help and the version to stdout and exits with 0. It prints a usage error to stderr and exits with 1. Any other error that a command throws rejects the promise of `runCli`.
 

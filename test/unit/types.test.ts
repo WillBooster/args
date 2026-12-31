@@ -5,6 +5,7 @@ import {
   type ArgsOf,
   type Command,
   defineCommand,
+  type Options,
   parse,
   parseOrExit,
   type ParseResult,
@@ -220,6 +221,13 @@ test('rejects properties that the definition does not have', () => {
   const shared = { key: { type: 'string', demandOption: true } } as const;
   // @ts-expect-error -- the shared option has an unknown property.
   defineCommand({ name: 'tool', options: { ...shared } });
+  // @ts-expect-error -- the shared option has an unknown property.
+  void ((): unknown => runCli({ name: 'tool', options: shared }, []));
+  const since = process.argv.length > 0 ? ({ type: 'string', parse: Number } as const) : ({ type: 'number' } as const);
+  defineCommand({ name: 'tool', options: { since } });
+  const retry = { ...since, type: 'number', parse: Number } as const;
+  // @ts-expect-error -- only a string has `parse`, also in a definition that depends on a condition.
+  defineCommand({ name: 'tool', options: { retry: process.argv.length > 0 ? since : retry } });
   // @ts-expect-error -- a command has no such setting.
   defineCommand({ name: 'tool', strict: true });
 
@@ -230,6 +238,17 @@ test('rejects properties that the definition does not have', () => {
   // @ts-expect-error -- the option has an unknown property.
   void ((): unknown => runCli({ name: 'tool', options: { key: { type: 'string', demandOption: true } } }, []));
 });
+
+test('accepts a function that is generic in its options', () => {
+  const command = withOptions({ out: { type: 'string', default: 'dist' } } as const);
+
+  expectTypeOf(parse(command, []).args).toEqualTypeOf<{ out: string }>();
+  expect(parse(command, []).args).toEqual({ out: 'dist' });
+});
+
+function withOptions<O extends Options>(options: O): Command<O> {
+  return { name: 'tool', options };
+}
 
 function wrap<C extends Command & { commands?: undefined }>(command: C): [ParseResult<C>, ArgsOf<C>] {
   return [parse(command, []), parseOrExit(command, [])];
