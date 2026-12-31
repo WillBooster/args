@@ -427,9 +427,9 @@ class Parser {
   private enter(child: Command): void {
     const { options } = this.scope;
     this.scope = enterCommand(this.scope, child);
-    for (const key of this.values.keys()) {
+    for (const [key, value] of this.values) {
       const option = this.scope.options.get(key)!;
-      if (!canReplace(option, options.get(key)!)) {
+      if (!canReplace(option, options.get(key)!, value)) {
         // Parsing goes on after an error, and must not add to a value of the wrong shape.
         this.values.delete(key);
         this.fail(() => `option '${flagLabel(key, option)}' must be given after '${child.name}'`);

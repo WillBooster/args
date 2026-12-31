@@ -69,10 +69,11 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
-/** Whether every value that a parent's definition of an option reads is one that the definition replacing it can give. */
-export function canReplace(option: Option, replaced: Option): boolean {
+/** Whether the definition replacing a parent's one of an option can also give the value that the parent's one read. */
+export function canReplace(option: Option, replaced: Option, value: unknown): boolean {
   if (option === replaced) return true;
-  if (option.type === 'boolean' || replaced.type === 'boolean') return option.type === replaced.type;
+  if (option.type === 'boolean') return replaced.type === 'boolean' && option.negation !== (value ? 'only' : 'forbid');
+  if (replaced.type === 'boolean') return false;
   if (Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
   if (replaced.valueOptional && !option.valueOptional) return false;
   if (option.type === 'number' || replaced.type === 'number') return option.type === replaced.type;

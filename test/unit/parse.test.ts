@@ -565,6 +565,25 @@ describe('commands', () => {
     expect(request(command, [...given, 'child', '--help'])).toMatch(/^Usage: tool child/u);
   });
 
+  test('keeps the negation that a subcommand forbids from its parent', () => {
+    const command: Command = {
+      name: 'tool',
+      options: { dryRun: { type: 'boolean' }, color: { type: 'boolean' } },
+      commands: [
+        {
+          name: 'child',
+          options: { dryRun: { type: 'boolean', negation: 'forbid' }, color: { type: 'boolean', negation: 'only' } },
+        },
+      ],
+    };
+
+    expect(parse(command, ['--dry-run', '--no-color', 'child']).args).toEqual({ dryRun: true, color: false });
+    expect(usageError(command, ['--no-dry-run', 'child']).message).toBe(
+      "option '--dry-run' must be given after 'child'"
+    );
+    expect(usageError(command, ['--color', 'child']).message).toBe("option '--no-color' must be given after 'child'");
+  });
+
   test('takes an option redefined with a compatible value before the command too', () => {
     const size: Option = { type: 'string', parse: (value) => value.length };
     const command: Command = {
