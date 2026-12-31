@@ -79,6 +79,8 @@ class Parser {
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
   private readonly values = new Map<string, unknown>();
+  /** Options whose repetition is an error only if the command that is selected in the end says so. */
+  private readonly repeated = new Map<string, Option>();
   private readonly words: string[] = [];
   private rest: readonly string[] = [];
   private readonly unknown: string[] = [];
@@ -115,6 +117,9 @@ class Parser {
     this.enterDefaultCommand();
     const { command, options, path } = this.scope;
     if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
+    if (inherited(this.scope, 'repeatedOptions') === 'error') {
+      for (const [key, option] of this.repeated) this.failForRepetition(key, option);
+    }
     const positionals = this.assignWords();
     for (const [key, option] of options) this.completeOption(key, option);
     for (const [key, positional] of positionals) this.completePositional(key, positional);
@@ -266,7 +271,13 @@ class Parser {
   }
 
   private checkRepetition({ key, option }: Flag): void {
-    if (option.once && this.values.has(key)) this.fail(() => `option '${flagLabel(key, option)}' cannot be repeated`);
+    if (!this.values.has(key)) return;
+    if (option.once) this.failForRepetition(key, option);
+    else if (option.once === undefined && !('multiple' in option && option.multiple)) this.repeated.set(key, option);
+  }
+
+  private failForRepetition(key: string, option: Option): void {
+    this.fail(() => `option '${flagLabel(key, option)}' cannot be repeated`);
   }
 
   private takeBoolean({ key, negated, option }: Flag, inline: string | undefined, following?: string): number {

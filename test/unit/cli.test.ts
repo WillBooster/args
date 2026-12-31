@@ -182,6 +182,14 @@ test('parseOrExit uses compact help for AI agents while parse stays environment-
     'Usage: tool [options]\nParsing: positive boolean flags accept =true only\nOptions:\n--dry-run: (no negation)\n'
   );
 
+  const strict = await runSnippet(
+    `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit({ name: 'tool', repeatedOptions: 'error', options: { out: { type: 'string' }, sum: { type: 'string', once: false }, tag: { type: 'string', multiple: true } } }, ['--help']);`,
+    { AI_AGENT: '1' }
+  );
+  expect(strict).toBe(
+    'Usage: tool [options]\nParsing: options cannot be repeated unless marked repeatable or taking several values\nOptions:\n--out <string>\n--sum <string>: (repeatable, last wins)\n--tag <string>: (repeatable)\n'
+  );
+
   const pure = await runSnippet(
     `import { CliExit, parse } from ${JSON.stringify(indexUrl)}; try { parse(${optionDef}, ['--help']); } catch (error) { if (error instanceof CliExit) process.stdout.write(error.message); }`,
     { AI_AGENT: '1' }

@@ -193,9 +193,16 @@ function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
     inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} separates remaining args from positionals`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
+    rejectsRepetition(scope) &&
+      [...scope.options.values()].some(({ hidden }) => !hidden) &&
+      'options cannot be repeated unless marked repeatable or taking several values',
     describeBooleanRules(scope, booleans),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
+}
+
+function rejectsRepetition(scope: Scope): boolean {
+  return inherited(scope, 'repeatedOptions') === 'error';
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
@@ -323,6 +330,11 @@ function compactNotes(
   const orphans = extras?.orphanNegations;
   return [
     once && 'once',
+    'once' in definition &&
+      definition.once === false &&
+      !('multiple' in definition && definition.multiple) &&
+      rejectsRepetition(scope) &&
+      'repeatable, last wins',
     extras?.booleanPolarity === 'negation-only' && 'negation only',
     extras?.booleanPolarity === 'positive-no-prefix' && 'positive flag',
     definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',

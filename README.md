@@ -70,7 +70,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `choices`        | Allowed values                                                                                                       |
 | `parse`          | Converts a value. A thrown error becomes a usage error. The result for the previous occurrence is passed             |
 | `multiple`       | `true` takes one value per occurrence, `'greedy'` takes all the words up to the next option                          |
-| `once`           | Rejects a second occurrence, also of a boolean and as `--no-x`. Otherwise the last one wins                          |
+| `once`           | Rejects a second occurrence, also as `--no-x`. `false` lets the last one win. Unset, `repeatedOptions` decides       |
 | `conflicts`      | Keys of options that cannot be given together with this one                                                          |
 | `valueOptional`  | An occurrence without a value gives `true`. `'inline'` takes a value only in the same argument, as in `--name=value` |
 | `allowDashValue` | Accepts a value that starts with a dash                                                                              |
@@ -80,6 +80,8 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 | `secret`         | Keeps the value, the default, the choices, and the message of `parse` out of the help and error messages. See below  |
 
 Set `negation: 'forbid'` for a safety flag such as `--dry-run`, also in a subcommand that defines it again, so that no argument appended to a script that contains it can turn it off.
+
+Set `repeatedOptions: 'error'` on a command whose options limit what it deletes, sends, or runs, so that no argument appended to a script replaces a limit that is stated there. Subcommands inherit it, and the setting of the selected command also counts for the options before its name.
 
 A secret value can end up anywhere on a malformed command line, for example as the value of another option. When the selected command, one of its parents, or a subcommand below it declares a `secret`, no error message of this package therefore quotes the command line:
 
@@ -125,6 +127,7 @@ A negative number such as `-5` is a plain word, not an option. Set `optionsFirst
 | `unknownOptions`          | `'positional'` keeps unknown options in place among the positionals, `'separate'` collects them with their values in `context.unknown`. The built-in help and version options with a value, as in `--help=x`, count as unknown |
 | `optionsFirst`            | Treats everything from the first positional on as positionals                                                                                                                                                                  |
 | `detachedBooleans`        | Accepts `--flag true` and, unless its negation is forbidden, `--flag false`                                                                                                                                                    |
+| `repeatedOptions`         | `'error'` rejects a second occurrence of every option without `multiple` or `once: false`. By default the last one wins                                                                                                        |
 | `onUsageError`            | Observes a usage error, and can change its message, exit code, and footer. Throwing another error keeps the process alive                                                                                                      |
 | `version`, `versionAlias` | Text that `--version` prints, and a letter that prints it too                                                                                                                                                                  |
 | `epilogue`                | Text at the end of the help                                                                                                                                                                                                    |
@@ -155,7 +158,7 @@ What changes for the users of the command:
 
 - An option without its value and a number that is not a number are errors. yargs passes an empty string or `NaN` on.
 - Values stay as they were typed. yargs turns the positional `1.0` into `1`.
-- The last of repeated options wins unless `multiple` or `once` is set. yargs makes an array of them.
+- The last of repeated options wins unless `multiple`, `once`, or `repeatedOptions` is set. yargs makes an array of them.
 - `--no-x` works only for booleans, and `--flag false` needs `detachedBooleans`.
 - Options of a subcommand must follow its name.
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
