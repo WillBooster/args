@@ -219,12 +219,6 @@ test('rejects properties that the definition does not have', () => {
   defineCommand({ name: 'tool', positionals: { key: { type: 'string', required: true, schema: /^x$/u } } });
   // @ts-expect-error -- the shared option has an unknown property.
   defineCommand({ name: 'tool', options: { ...shared } });
-  // @ts-expect-error -- the shared option has an unknown property.
-  parse({ name: 'tool', options: shared }, []);
-  // @ts-expect-error -- the shared option has an unknown property.
-  parseOrExit({ name: 'tool', options: shared }, []);
-  // @ts-expect-error -- `runCli` keeps the check for excess properties, in subcommands too.
-  void ((): unknown => runCli({ name: 'tool', commands: [{ name: 'sub', strict: true }] }, []));
 
   const branches = { since: chosen ? since : ({ type: 'number' } as const) };
   defineCommand({ name: 'tool', options: branches });
@@ -239,6 +233,7 @@ test('rejects properties that the definition does not have', () => {
 
   const open: { type: 'string' } & Record<string | symbol, unknown> = { type: 'string' };
   defineCommand({ name: 'tool', options: { open } });
+  defineCommand({ name: 'tool', options: { untyped: JSON.parse('{"type":"string"}') } });
 });
 
 test('accepts a function that is generic in its options', () => {

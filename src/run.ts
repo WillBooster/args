@@ -3,7 +3,7 @@ import { writeSync } from 'node:fs';
 import { isAiAgent } from './agent.js';
 import { CliExit, messageOf, UsageError } from './errors.js';
 import { reportable, select, type Selection } from './parse.js';
-import type { ArgsOf, Command, KnownProperties, KnownPropertiesOf, Options, Positionals } from './types.js';
+import type { ArgsOf, Command, Options, Positionals } from './types.js';
 
 /**
  * Parses the arguments and runs the selected command. Ends the process after printing the help, the version, or a
@@ -36,11 +36,11 @@ export async function runCli(command: Command, argv: readonly string[] = process
  * `check`, which must be synchronous, but neither `before` nor `run`.
  */
 export function parseOrExit<const C, const O extends Options, const P extends Positionals>(
-  command: C & Command<O, P> & { commands?: undefined } & KnownProperties<O, P>,
+  command: C & Command<O, P> & { commands?: undefined },
   argv?: readonly string[]
 ): ArgsOf<C>;
 export function parseOrExit<const C extends Command & { commands?: undefined }>(
-  command: C & KnownPropertiesOf<C>,
+  command: C,
   argv?: readonly string[]
 ): ArgsOf<C>;
 export function parseOrExit(command: Command, argv: readonly string[] = process.argv.slice(2)): unknown {

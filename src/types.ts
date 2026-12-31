@@ -159,25 +159,28 @@ export type KnownProperties<O extends Options, P extends Positionals> = [
   ? unknown
   : { unknownProperty: UnknownProperty<O, Option> | UnknownProperty<P, Positional> };
 
-export type KnownPropertiesOf<C> = C extends Command<infer O, infer P> ? KnownProperties<O, P> : unknown;
-
 type UnknownProperty<D, Definition> = D extends unknown
   ? { [K in keyof D]-?: UnknownKey<D[K], Definition> }[keyof D]
   : never;
 
 /**
  * Checks each branch of a conditional definition by itself. TypeScript adds the keys of the other branches as
- * `undefined`. An index signature, as in `Option & Record<string, unknown>`, names no property.
+ * `undefined`. An index signature, as in `Option & Record<string, unknown>`, names no property, and `any`, which
+ * `1 & D` detects, has none.
  */
-type UnknownKey<D, Definition> = D extends { type: infer T }
-  ? {
-      [K in keyof D]-?: Record<never, never> extends Record<K, unknown>
-        ? never
-        : D[K] extends undefined
+type UnknownKey<D, Definition> = 0 extends 1 & D
+  ? never
+  : D extends { type: infer T }
+    ? {
+        [K in keyof D]-?: K extends keyof Extract<Definition, { type: T }>
           ? never
-          : Exclude<K, keyof Extract<Definition, { type: T }>>;
-    }[keyof D]
-  : never;
+          : [D[K]] extends [undefined]
+            ? never
+            : Record<never, never> extends Record<K, unknown>
+              ? never
+              : K;
+      }[keyof D]
+    : never;
 
 /** The arguments a command receives. */
 export type Args<O extends Options, P extends Positionals = Positionals> = Simplify<

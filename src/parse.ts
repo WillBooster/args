@@ -11,17 +11,7 @@ import {
   isRunnable,
   type Scope,
 } from './scope.js';
-import type {
-  ArgsOf,
-  Command,
-  Context,
-  KnownProperties,
-  KnownPropertiesOf,
-  Option,
-  Options,
-  Positional,
-  Positionals,
-} from './types.js';
+import type { ArgsOf, Command, Context, Option, Options, Positional, Positionals } from './types.js';
 
 export interface ParseResult<C extends Command = Command> extends Context {
   /** The selected command. */
@@ -42,13 +32,10 @@ export interface Selection extends Context {
  * @throws {CliExit} with exit code 0 and the text to print as its message, when the help or the version is requested.
  */
 export function parse<const C, const O extends Options, const P extends Positionals>(
-  command: C & Command<O, P> & KnownProperties<O, P>,
+  command: C & Command<O, P>,
   argv: readonly string[]
 ): ParseResult<C extends Command ? C : never>;
-export function parse<const C extends Command>(
-  command: C & KnownPropertiesOf<C>,
-  argv: readonly string[]
-): ParseResult<C>;
+export function parse<const C extends Command>(command: C, argv: readonly string[]): ParseResult<C>;
 export function parse(command: Command, argv: readonly string[]): ParseResult {
   const { scope, ...result } = select(command, argv);
   return { ...result, command: scope.command };
