@@ -36,9 +36,7 @@ export function flagLabel(key: string, option: Option): string {
 }
 
 function displayFlags(key: string, option: Option): string[] {
-  const names = [...new Set([...aliasesOf(option), longName(key)])].toSorted(
-    (left, right) => left.length - right.length
-  );
+  const names = [...aliasesOf(option), longName(key)].toSorted((left, right) => left.length - right.length);
   const negated = option.type === 'boolean' && option.negation === 'only';
   return names.map((name) => (name.length === 1 ? `-${name}` : `--${negated ? 'no-' : ''}${name}`));
 }
@@ -93,7 +91,7 @@ function optionRows(scope: Scope, compact: boolean): Row[] {
 }
 
 function compactFlagLabel(key: string, option: Option, scope: Scope): string | undefined {
-  const accepted = displayFlags(key, option).filter((flag) => scope.flags.get(flag)?.key === key);
+  const accepted = [...new Set(displayFlags(key, option))].filter((flag) => scope.flags.get(flag)?.key === key);
   const flags =
     accepted.length > 0 ? accepted : [...scope.flags].filter(([, flag]) => flag.key === key).map(([name]) => name);
   return flags.length > 0 ? formatValueSuffix(flags.join(', '), option) : undefined;
