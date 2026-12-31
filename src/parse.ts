@@ -120,9 +120,10 @@ class Parser {
     this.enterDefaultCommand();
     const { command, options, path } = this.scope;
     if (!isRunnable(command)) this.fail(() => `missing command for '${command.name}'`);
-    if (inherited(this.scope, 'repeatedOptions') === 'error') {
-      for (const key of this.repeated) {
-        if (!canBeRepeated(this.scope, key)) this.failForRepetition(key, options.get(key)!);
+    const isStrict = inherited(this.scope, 'repeatedOptions') === 'error';
+    for (const key of this.repeated) {
+      if (options.get(key)?.once || (isStrict && !canBeRepeated(this.scope, key))) {
+        this.failForRepetition(key, definitionOf(this.scope, key));
       }
     }
     const positionals = this.assignWords();
@@ -430,12 +431,18 @@ class Parser {
     this.scope = enterCommand(parent, child);
     for (const [key, value] of this.values) {
       const definition = definitionOf(this.scope, key);
-      if (canReplace(definition, definitionOf(parent, key), value)) continue;
+      const replaced = definitionOf(parent, key);
+      if (canReplace(definition, replaced, value)) continue;
 
       // Parsing goes on after an error, and must not add to a value of the wrong shape.
       this.values.delete(key);
-      const label = this.scope.options.has(key) ? `option '${flagLabel(key, definition)}'` : `argument '${key}'`;
-      this.fail(() => `${label} must be given after '${child.name}'`);
+      if (definition.type === 'boolean' && replaced.type === 'boolean') {
+        const label = flagLabel(key, { ...definition, negation: 'allow' });
+        this.fail(() => `option '${label}' cannot be ${value} for '${child.name}'`);
+      } else {
+        const label = this.scope.options.has(key) ? `option '${flagLabel(key, definition)}'` : `argument '${key}'`;
+        this.fail(() => `${label} must be given after '${child.name}'`);
+      }
     }
   }
 

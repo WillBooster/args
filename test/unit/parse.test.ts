@@ -586,9 +586,23 @@ describe('commands', () => {
 
     expect(parse(command, ['--dry-run', '--no-color', 'child']).args).toEqual({ dryRun: true, color: false });
     expect(usageError(command, ['--no-dry-run', 'child']).message).toBe(
-      "option '--dry-run' must be given after 'child'"
+      "option '--dry-run' cannot be false for 'child'"
     );
-    expect(usageError(command, ['--color', 'child']).message).toBe("option '--no-color' must be given after 'child'");
+    expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' cannot be true for 'child'");
+  });
+
+  test('counts the occurrences before a subcommand that allows only one', () => {
+    const command: Command = {
+      name: 'tool',
+      options: { only: { type: 'string' } },
+      commands: [{ name: 'child', options: { only: { type: 'string', once: true } } }, { name: 'other' }],
+    };
+
+    expect(usageError(command, ['--only', 'a', '--only', 'b', 'child']).message).toBe(
+      "option '--only <string>' cannot be repeated"
+    );
+    expect(parse(command, ['--only', 'a', 'child']).args).toEqual({ only: 'a' });
+    expect(parse(command, ['--only', 'a', '--only', 'b', 'other']).args).toEqual({ only: 'b' });
   });
 
   test('passes a value that a wider definition lies between', () => {
