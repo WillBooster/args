@@ -75,8 +75,11 @@ export function definitionOf({ options, path }: Scope, key: string): Option {
   return options.get(key) ?? toOption(command!.positionals![key]!);
 }
 
-/** Whether the definition replacing a parent's one of an option can also give the value that the parent's one read. */
-export function canReplace(option: Option, replaced: Option, value: unknown): boolean {
+/**
+ * Whether the definition replacing a parent's one of an option can also give the value that the parent's one read from
+ * the texts.
+ */
+export function canReplace(option: Option, replaced: Option, value: unknown, texts: readonly string[] = []): boolean {
   if (option === replaced) return true;
   if (option.type === 'boolean') return replaced.type === 'boolean' && option.negation !== (value ? 'only' : 'forbid');
   if (option.type !== replaced.type || Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
@@ -84,11 +87,7 @@ export function canReplace(option: Option, replaced: Option, value: unknown): bo
   const values = option.multiple ? (value as unknown[]) : [value];
   if (replaced.valueOptional && !option.valueOptional && values.includes(true)) return false;
   if (option.type === 'number' || replaced.type === 'number') return true;
-  const { choices, parse } = option;
-  if (parse !== replaced.parse) return false;
-  // What `parse` returned cannot be compared with the choices, which are what it takes.
-  const chosen = parse ? replaced.choices : values.filter((item) => item !== true);
-  return !choices || Boolean(chosen?.every((choice) => choices.includes(choice as string)));
+  return option.parse === replaced.parse && texts.every((text) => option.choices?.includes(text) ?? true);
 }
 
 export function longName(key: string): string {

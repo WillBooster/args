@@ -82,6 +82,8 @@ class Parser {
   private describeFirstError: DescribeError | undefined;
   private request: 'help' | 'version' | undefined;
   private readonly values = new Map<string, unknown>();
+  /** What `values` were read from, for the keys whose values were given as those of options. */
+  private readonly optionTexts = new Map<string, string[]>();
   /** Keys of repeated options. Whether that is an error depends on the command that is selected in the end. */
   private readonly repeated = new Set<string>();
   private readonly words: string[] = [];
@@ -324,6 +326,9 @@ class Parser {
 
   private storeOption(key: string, option: ValuedOption, value: string): void {
     const label = (): string => `option '${flagLabel(key, option)}' argument`;
+    const texts = this.optionTexts.get(key) ?? [];
+    texts.push(value);
+    this.optionTexts.set(key, texts);
     if (!option.multiple) {
       this.values.set(key, this.convert(option, value, this.values.get(key), label));
       return;
@@ -401,11 +406,13 @@ class Parser {
 
   private completeOption(key: string, option: Option): void {
     if (this.values.has(key)) {
-      const conflict = option.conflicts?.find((other) => this.values.has(other));
-      const other = conflict === undefined ? undefined : this.scope.options.get(conflict);
-      if (other) {
+      const conflict = option.conflicts?.find(
+        (other) => this.values.has(other) && (this.scope.options.has(other) || this.optionTexts.has(other))
+      );
+      if (conflict !== undefined) {
+        const other = definitionOf(this.scope, conflict);
         this.fail(
-          () => `option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict!, other)}'`
+          () => `option '${flagLabel(key, option)}' cannot be used with option '${flagLabel(conflict, other)}'`
         );
       }
       return;
@@ -432,7 +439,7 @@ class Parser {
     for (const [key, value] of this.values) {
       const definition = definitionOf(this.scope, key);
       const replaced = definitionOf(parent, key);
-      if (canReplace(definition, replaced, value)) continue;
+      if (canReplace(definition, replaced, value, this.optionTexts.get(key))) continue;
 
       // Parsing goes on after an error, and must not add to a value of the wrong shape.
       this.values.delete(key);

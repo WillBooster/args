@@ -591,6 +591,24 @@ describe('commands', () => {
     expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' cannot be true for 'child'");
   });
 
+  test('keeps the conflicts and the repetitions of a named positional that a subcommand replaces', () => {
+    const command: Command = {
+      name: 'tool',
+      repeatedOptions: 'error',
+      options: { all: { type: 'boolean', conflicts: ['file'] } },
+      positionals: { file: { type: 'string', named: true } },
+      commands: [{ name: 'child', positionals: { file: { type: 'string' } } }],
+    };
+
+    expect(usageError(command, ['--all', '--file', 'a', 'child']).message).toBe(
+      "option '--all' cannot be used with option '--file <string>'"
+    );
+    expect(usageError(command, ['--file', 'a', '--file', 'b', 'child']).message).toBe(
+      "option '--file <string>' cannot be repeated"
+    );
+    expect(parse(command, ['--file', 'a', 'child']).args).toEqual({ file: 'a' });
+  });
+
   test('counts the occurrences before a subcommand that allows only one', () => {
     const command: Command = {
       name: 'tool',
@@ -606,7 +624,7 @@ describe('commands', () => {
   });
 
   test('passes a value that a wider definition lies between', () => {
-    const safe: Option = { type: 'string', multiple: true, choices: ['safe'] };
+    const safe: Option = { type: 'string', multiple: true, choices: ['safe'], parse: (text) => text.toUpperCase() };
     const leaf: Command = { name: 'leaf', options: { mode: safe } };
     const group: Command = {
       name: 'group',
@@ -615,7 +633,7 @@ describe('commands', () => {
     };
     const command: Command = { name: 'tool', options: { mode: { ...safe } }, commands: [group] };
 
-    expect(parse(command, ['--mode', 'safe', 'group', 'leaf']).args).toEqual({ mode: ['safe'] });
+    expect(parse(command, ['--mode', 'safe', 'group', 'leaf']).args).toEqual({ mode: ['SAFE'] });
     expect(usageError(command, ['--mode', 'safe', 'group', '--mode', 'fast', 'leaf']).message).toBe(
       "option '--mode <string>' must be given after 'leaf'"
     );
