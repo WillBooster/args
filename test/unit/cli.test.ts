@@ -191,7 +191,7 @@ test('parseOrExit uses compact help for AI agents while parse stays environment-
   );
 
   const lenientChild = await runSnippet(
-    `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit({ name: 'tool', repeatedOptions: 'error', options: { out: { type: 'string' } }, commands: [{ name: 'free', repeatedOptions: 'last' }] }, ['free', '--help']);`,
+    `import { runCli } from ${JSON.stringify(indexUrl)}; await runCli({ name: 'tool', repeatedOptions: 'error', options: { out: { type: 'string' } }, commands: [{ name: 'free', repeatedOptions: 'last' }] }, ['free', '--help']);`,
     { AI_AGENT: '1' }
   );
   expect(lenientChild).toContain('Parsing: options can be repeated unless marked once\n');
