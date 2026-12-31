@@ -66,7 +66,7 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
 export function canBeRepeated({ namedPositionals, options }: Scope, key: string): boolean {
   const option = options.get(key);
   if (!option || namedPositionals.has(key)) return false;
-  return option.once === undefined ? 'multiple' in option && Boolean(option.multiple) : !option.once;
+  return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
 export function longName(key: string): string {
