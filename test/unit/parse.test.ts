@@ -543,7 +543,6 @@ describe('commands', () => {
     ['no multiple', { type: 'string', multiple: 'greedy' }, { type: 'string' }, ['a'], 'a'],
     ['another type', { type: 'string' }, { type: 'number' }, ['1'], 1],
     ['a value instead of a flag', { type: 'boolean' }, { type: 'string' }, ['a'], 'a'],
-    ['a required value', { type: 'string', valueOptional: 'inline' }, { type: 'string' }, ['a'], 'a'],
     ['a conversion', { type: 'string' }, { type: 'string', parse: (value) => value.length }, ['a'], 1],
   ])('takes an option redefined with %s only after the command', (_, parent, child, values, expected) => {
     const nested: Command = { name: 'nested', options: { tag: child } };
@@ -556,7 +555,7 @@ describe('commands', () => {
         { name: 'group', commands: [nested], defaultCommand: 'nested' },
       ],
     };
-    const given = ['--tag', ...(parent.type === 'boolean' || parent.valueOptional ? [] : values), '--verbose'];
+    const given = ['--tag', ...(parent.type === 'boolean' ? [] : values), '--verbose'];
 
     expect(parse(command, ['child', '--tag', ...values]).args).toEqual({ tag: expected });
     for (const [path, name] of [
@@ -572,23 +571,36 @@ describe('commands', () => {
     expect(request(command, [...given, 'child', '--help'])).toMatch(/^Usage: tool child/u);
   });
 
-  test('keeps the negation that a subcommand forbids from its parent', () => {
+  test('checks what a parent accepts against the definitions of a subcommand', () => {
     const command: Command = {
       name: 'tool',
-      options: { dryRun: { type: 'boolean' }, color: { type: 'boolean' } },
+      options: {
+        dryRun: { type: 'boolean' },
+        color: { type: 'boolean' },
+        level: { type: 'string', valueOptional: 'inline' },
+      },
       commands: [
         {
           name: 'child',
-          options: { dryRun: { type: 'boolean', negation: 'forbid' }, color: { type: 'boolean', negation: 'only' } },
+          options: {
+            dryRun: { type: 'boolean', negation: 'forbid' },
+            color: { type: 'boolean', negation: 'only' },
+            level: { type: 'string' },
+          },
         },
       ],
     };
 
-    expect(parse(command, ['--dry-run', '--no-color', 'child']).args).toEqual({ dryRun: true, color: false });
+    expect(parse(command, ['--dry-run', '--no-color', '--level=1', 'child']).args).toEqual({
+      dryRun: true,
+      color: false,
+      level: '1',
+    });
+    expect(usageError(command, ['--level', 'child']).message).toBe("option '--level <string>' argument missing");
     expect(usageError(command, ['--no-dry-run', 'child']).message).toBe(
-      "option '--dry-run' cannot be false for 'child'"
+      "option '--dry-run' does not take the value 'false'"
     );
-    expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' cannot be true for 'child'");
+    expect(usageError(command, ['--color', 'child']).message).toBe("option '--color' does not take the value 'true'");
   });
 
   test('keeps the conflicts and the repetitions of a named positional that a subcommand replaces', () => {
@@ -635,7 +647,7 @@ describe('commands', () => {
 
     expect(parse(command, ['--mode', 'safe', 'group', 'leaf']).args).toEqual({ mode: ['SAFE'] });
     expect(usageError(command, ['--mode', 'safe', 'group', '--mode', 'fast', 'leaf']).message).toBe(
-      "option '--mode <string>' must be given after 'leaf'"
+      "option '--mode <string>' argument 'fast' is invalid. Allowed choices are safe."
     );
   });
 

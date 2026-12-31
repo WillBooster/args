@@ -75,19 +75,11 @@ export function definitionOf({ options, path }: Scope, key: string): Option {
   return options.get(key) ?? toOption(command!.positionals![key]!);
 }
 
-/**
- * Whether the definition replacing a parent's one of an option can also give the value that the parent's one read from
- * the texts.
- */
-export function canReplace(option: Option, replaced: Option, value: unknown, texts: readonly string[] = []): boolean {
-  if (option === replaced) return true;
-  if (option.type === 'boolean') return replaced.type === 'boolean' && option.negation !== (value ? 'only' : 'forbid');
-  if (option.type !== replaced.type || Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
-
-  const values = option.multiple ? (value as unknown[]) : [value];
-  if (replaced.valueOptional && !option.valueOptional && values.includes(true)) return false;
-  if (option.type === 'number' || replaced.type === 'number') return true;
-  return option.parse === replaced.parse && texts.every((text) => option.choices?.includes(text) ?? true);
+/** Whether both definitions of an option make the same value of the same argument, if they accept it. */
+export function readsAlike(left: Option, right: Option): boolean {
+  if (left.type === 'boolean' || right.type === 'boolean') return left.type === right.type;
+  if (Boolean(left.multiple) !== Boolean(right.multiple)) return false;
+  return left.type === 'string' && right.type === 'string' ? left.parse === right.parse : left.type === right.type;
 }
 
 export function longName(key: string): string {
