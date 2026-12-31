@@ -160,7 +160,9 @@ export type KnownProperties<O extends Options, P extends Positionals> = [
 
 export type KnownPropertiesOf<C> = C extends Command<infer O, infer P> ? KnownProperties<O, P> : unknown;
 
-type UnknownProperty<D, Definition> = { [K in keyof D]-?: UnknownKey<D[K], Definition> }[keyof D];
+type UnknownProperty<D, Definition> = D extends unknown
+  ? { [K in keyof D]-?: UnknownKey<D[K], Definition> }[keyof D]
+  : never;
 
 type Known<D, Definition> = { [K in keyof D]: KnownPart<D[K], Definition> };
 

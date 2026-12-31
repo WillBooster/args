@@ -229,6 +229,9 @@ test('rejects properties that the definition does not have', () => {
   // @ts-expect-error -- only a string has `parse`, also in a definition that depends on a condition.
   defineCommand({ name: 'tool', options: { retry: process.argv.length > 0 ? since : retry } });
   defineCommand({ name: 'tool', options: process.argv.length > 0 ? { since } : {} });
+  defineCommand({ name: 'tool', options: process.argv.length > 0 ? { since } : { force: { type: 'boolean' } } });
+  // @ts-expect-error -- one of the two sets of options has an unknown property.
+  defineCommand({ name: 'tool', options: process.argv.length > 0 ? shared : { force: { type: 'boolean' } } });
   // @ts-expect-error -- an option that may be absent has an unknown property.
   defineCommand({ name: 'tool', options: { ...(process.argv.length > 0 ? shared : {}) } });
   const open: { type: 'string' } & Record<string, unknown> = { type: 'string' };
@@ -248,10 +251,11 @@ test('accepts a function that is generic in its options', () => {
   const command = withOptions({ out: { type: 'string', default: 'dist' } } as const);
 
   expectTypeOf(parse(command, []).args).toEqualTypeOf<{ out: string }>();
+  expectTypeOf(parseOrExit(command, [])).toEqualTypeOf<{ out: string }>();
   expect(parse(command, []).args).toEqual({ out: 'dist' });
 });
 
-function withOptions<O extends Options>(options: O): Command<O> {
+function withOptions<O extends Options>(options: O): Command<O> & { commands?: undefined } {
   return { name: 'tool', options };
 }
 
