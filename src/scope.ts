@@ -69,19 +69,26 @@ export function canBeRepeated({ namedPositionals, options }: Scope, key: string)
   return option.once === undefined ? option.type !== 'boolean' && Boolean(option.multiple) : !option.once;
 }
 
+/** What reads the value of a key that was given as an option: an option, or a positional that replaced it. */
+export function definitionOf({ options, path }: Scope, key: string): Option {
+  const command = path.findLast(({ positionals = {} }) => Object.hasOwn(positionals, key));
+  return options.get(key) ?? toOption(command!.positionals![key]!);
+}
+
 /** Whether the definition replacing a parent's one of an option can also give the value that the parent's one read. */
 export function canReplace(option: Option, replaced: Option, value: unknown): boolean {
   if (option === replaced) return true;
   if (option.type === 'boolean') return replaced.type === 'boolean' && option.negation !== (value ? 'only' : 'forbid');
-  if (replaced.type === 'boolean') return false;
-  if (Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
-  if (replaced.valueOptional && !option.valueOptional) return false;
-  if (option.type === 'number' || replaced.type === 'number') return option.type === replaced.type;
-  const { choices } = option;
-  return (
-    option.parse === replaced.parse &&
-    (!choices || Boolean(replaced.choices?.every((choice) => choices.includes(choice))))
-  );
+  if (option.type !== replaced.type || Boolean(option.multiple) !== Boolean(replaced.multiple)) return false;
+
+  const values = option.multiple ? (value as unknown[]) : [value];
+  if (replaced.valueOptional && !option.valueOptional && values.includes(true)) return false;
+  if (option.type === 'number' || replaced.type === 'number') return true;
+  const { choices, parse } = option;
+  if (parse !== replaced.parse) return false;
+  // What `parse` returned cannot be compared with the choices, which are what it takes.
+  const chosen = parse ? replaced.choices : values.filter((item) => item !== true);
+  return !choices || Boolean(chosen?.every((choice) => choices.includes(choice as string)));
 }
 
 export function longName(key: string): string {
@@ -114,9 +121,10 @@ function extendScope(path: readonly [Command, ...Command[]], parent?: Scope): Sc
     }
   }
 
-  // A command can redeclare an inherited option, whose old spellings must then disappear.
-  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key));
-  const ownNamed = [...own.keys()].filter((key) => Object.hasOwn(command.positionals ?? {}, key));
+  // A command can redeclare an inherited option, or take it as a positional. Its old spellings must then disappear.
+  const isPositional = (key: string): boolean => Object.hasOwn(command.positionals ?? {}, key);
+  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key) && !isPositional(key));
+  const ownNamed = [...own.keys()].filter((key) => isPositional(key));
   return {
     path,
     command,

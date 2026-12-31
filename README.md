@@ -83,7 +83,7 @@ Keys are in camelCase. The key `outDir` accepts `--out-dir` and `--outDir`, and 
 
 Set `negation: 'forbid'` for a safety flag such as `--dry-run`, also in a subcommand that defines it again, so that no argument appended to a script that contains it can turn it off.
 
-A subcommand can define an option of its parent again. Giving the option before the name of the subcommand is then an error if the definition of the parent reads values that the one of the subcommand does not give: with another `type` or `parse` function, with only one of them `multiple`, or with a `valueOptional` or `choices` that the subcommand does not allow. So is a boolean value that the `negation` of the subcommand does not allow. Let both use the same `parse` function, as two functions count as different.
+A subcommand can define an option of its parent again. Giving the option before the name of the subcommand is then an error if the definition of the subcommand does not give the value that the one of the parent read. That is so with another `type` or `parse` function, with only one of them `multiple`, and with a value that the `choices`, `valueOptional`, or `negation` of the subcommand does not allow. Let both use the same `parse` function, as two functions count as different.
 
 Set `repeatedOptions: 'error'` on a command whose options limit what it deletes, sends, or runs, so that repeating an option in an argument appended to a script is an error instead of replacing the limit stated there. Subcommands inherit it. The setting and the options of the selected command also count for the options before its name, so a subcommand with `'last'` or `once: false` gives up this protection.
 
@@ -116,7 +116,7 @@ const start = defineCommand({
 
 ### Positionals
 
-Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, `parse`, and `secret` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`. A key cannot be that of an option of the command or its parents.
+Positionals are filled in the order of their keys. They accept `type`, `required`, `default`, `choices`, `parse`, and `secret` as options do. A `variadic` positional takes all the remaining words, and a `named` one can also be given as `--key value`. A key cannot be that of an option of the command or its parents. It can be that of a `named` positional of a parent, which it replaces as an option does.
 
 A negative number such as `-5` is a plain word, not an option. Set `optionsFirst` for free text, whose later words can then start with a dash. With the default `doubleDash`, users write `--` before a first word that does.
 

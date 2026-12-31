@@ -5,6 +5,7 @@ import {
   canHoldSecret,
   canReplace,
   createScope,
+  definitionOf,
   enterCommand,
   type Flag,
   hasPositionals,
@@ -425,15 +426,16 @@ class Parser {
   }
 
   private enter(child: Command): void {
-    const { options } = this.scope;
-    this.scope = enterCommand(this.scope, child);
+    const parent = this.scope;
+    this.scope = enterCommand(parent, child);
     for (const [key, value] of this.values) {
-      const option = this.scope.options.get(key)!;
-      if (!canReplace(option, options.get(key)!, value)) {
-        // Parsing goes on after an error, and must not add to a value of the wrong shape.
-        this.values.delete(key);
-        this.fail(() => `option '${flagLabel(key, option)}' must be given after '${child.name}'`);
-      }
+      const definition = definitionOf(this.scope, key);
+      if (canReplace(definition, definitionOf(parent, key), value)) continue;
+
+      // Parsing goes on after an error, and must not add to a value of the wrong shape.
+      this.values.delete(key);
+      const label = this.scope.options.has(key) ? `option '${flagLabel(key, definition)}'` : `argument '${key}'`;
+      this.fail(() => `${label} must be given after '${child.name}'`);
     }
   }
 

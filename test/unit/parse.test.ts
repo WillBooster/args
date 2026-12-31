@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CliExit, type Command, defineCommand, type Option, parse, UsageError } from '../../src/index.js';
+import {
+  CliExit,
+  type Command,
+  defineCommand,
+  type Option,
+  parse,
+  type Positional,
+  UsageError,
+} from '../../src/index.js';
 
 const options = {
   dryRun: { type: 'boolean', alias: ['dry', 'd'] },
@@ -536,7 +544,6 @@ describe('commands', () => {
     ['another type', { type: 'string' }, { type: 'number' }, ['1'], 1],
     ['a value instead of a flag', { type: 'boolean' }, { type: 'string' }, ['a'], 'a'],
     ['a required value', { type: 'string', valueOptional: 'inline' }, { type: 'string' }, ['a'], 'a'],
-    ['fewer choices', { type: 'string', choices: ['a', 'b'] }, { type: 'string', choices: ['a'] }, ['a'], 'a'],
     ['a conversion', { type: 'string' }, { type: 'string', parse: (value) => value.length }, ['a'], 1],
   ])('takes an option redefined with %s only after the command', (_, parent, child, values, expected) => {
     const nested: Command = { name: 'nested', options: { tag: child } };
@@ -582,6 +589,39 @@ describe('commands', () => {
       "option '--dry-run' must be given after 'child'"
     );
     expect(usageError(command, ['--color', 'child']).message).toBe("option '--no-color' must be given after 'child'");
+  });
+
+  test('passes a value that a wider definition lies between', () => {
+    const safe: Option = { type: 'string', multiple: true, choices: ['safe'] };
+    const leaf: Command = { name: 'leaf', options: { mode: safe } };
+    const group: Command = {
+      name: 'group',
+      options: { mode: { ...safe, choices: ['safe', 'fast'] } },
+      commands: [leaf],
+    };
+    const command: Command = { name: 'tool', options: { mode: { ...safe } }, commands: [group] };
+
+    expect(parse(command, ['--mode', 'safe', 'group', 'leaf']).args).toEqual({ mode: ['safe'] });
+    expect(usageError(command, ['--mode', 'safe', 'group', '--mode', 'fast', 'leaf']).message).toBe(
+      "option '--mode <string>' must be given after 'leaf'"
+    );
+  });
+
+  test.each<[string, Positional, string[], unknown]>([
+    ['variadic', { type: 'string', variadic: true }, ['1', '2'], ['1', '2']],
+    ['of another type', { type: 'number' }, ['1'], 1],
+  ])('replaces a named positional with one that is %s', (_, file, words, expected) => {
+    const command: Command = {
+      name: 'tool',
+      positionals: { file: { type: 'string', named: true } },
+      commands: [{ name: 'child', positionals: { file } }],
+    };
+
+    expect(parse(command, ['child', ...words]).args).toEqual({ file: expected });
+    expect(usageError(command, ['--file', '1', 'child', ...words]).message).toBe(
+      "argument 'file' must be given after 'child'"
+    );
+    expect(usageError(command, ['child', '--file', '1']).message).toBe("unknown option '--file'");
   });
 
   test('takes an option redefined with a compatible value before the command too', () => {
