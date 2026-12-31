@@ -1,6 +1,7 @@
 import { CliExit, messageOf, UsageError } from './errors.js';
 import { flagLabel, renderHelp } from './help.js';
 import {
+  canBeRepeated,
   canHoldSecret,
   createScope,
   enterCommand,
@@ -273,7 +274,7 @@ class Parser {
   private checkRepetition({ key, option }: Flag): void {
     if (!this.values.has(key)) return;
     if (option.once) this.failForRepetition(key, option);
-    else if (option.once === undefined && !('multiple' in option && option.multiple)) this.repeated.set(key, option);
+    else if (!canBeRepeated(option)) this.repeated.set(key, option);
   }
 
   private failForRepetition(key: string, option: Option): void {

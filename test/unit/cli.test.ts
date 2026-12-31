@@ -183,11 +183,11 @@ test('parseOrExit uses compact help for AI agents while parse stays environment-
   );
 
   const strict = await runSnippet(
-    `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit({ name: 'tool', repeatedOptions: 'error', options: { out: { type: 'string' }, sum: { type: 'string', once: false }, tag: { type: 'string', multiple: true } } }, ['--help']);`,
+    `import { parseOrExit } from ${JSON.stringify(indexUrl)}; parseOrExit({ name: 'tool', repeatedOptions: 'error', options: { out: { type: 'string' }, sum: { type: 'string', once: false }, tag: { type: 'string', multiple: 'greedy' }, label: { type: 'string', multiple: 'greedy', once: true } } }, ['--help']);`,
     { AI_AGENT: '1' }
   );
   expect(strict).toBe(
-    'Usage: tool [options]\nParsing: options cannot be repeated unless marked repeatable or taking several values\nOptions:\n--out <string>\n--sum <string>: (repeatable, last wins)\n--tag <string>: (repeatable)\n'
+    'Usage: tool [options]\nParsing: options cannot be repeated unless marked repeatable\nOptions:\n--out <string>\n--sum <string>: (repeatable)\n--tag <string...>: (repeatable)\n--label <string...>: (once)\n'
   );
 
   const pure = await runSnippet(

@@ -1,4 +1,4 @@
-import { aliasesOf, inherited, isRunnable, longName, type Scope } from './scope.js';
+import { aliasesOf, canBeRepeated, inherited, isRunnable, longName, type Scope } from './scope.js';
 import type { Command, Option, Positional } from './types.js';
 
 const width = 80;
@@ -195,7 +195,7 @@ function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
     rejectsRepetition(scope) &&
       [...scope.options.values()].some(({ hidden }) => !hidden) &&
-      'options cannot be repeated unless marked repeatable or taking several values',
+      `options cannot be repeated unless marked repeatable${command.commands ? ' (the help of a subcommand tells its own rule)' : ''}`,
     describeBooleanRules(scope, booleans),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
@@ -310,7 +310,8 @@ function describe(definition: Option | Positional, compactScope?: Scope, extras?
   const notes = [
     extras?.optionKey && `key: ${extras.optionKey}`,
     definition.required && 'required',
-    isRepeatable(definition) && !once && 'repeatable',
+    (compactScope && rejectsRepetition(compactScope) ? canBeRepeated(definition) : isRepeatable(definition) && !once) &&
+      'repeatable',
     ...(compactScope ? compactNotes(definition, compactScope, once, extras) : []),
     !secret && formatChoices(definition, Boolean(compactScope)),
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
@@ -330,11 +331,6 @@ function compactNotes(
   const orphans = extras?.orphanNegations;
   return [
     once && 'once',
-    'once' in definition &&
-      definition.once === false &&
-      !('multiple' in definition && definition.multiple) &&
-      rejectsRepetition(scope) &&
-      'repeatable, last wins',
     extras?.booleanPolarity === 'negation-only' && 'negation only',
     extras?.booleanPolarity === 'positive-no-prefix' && 'positive flag',
     definition.type === 'boolean' && definition.negation === 'forbid' && 'no negation',

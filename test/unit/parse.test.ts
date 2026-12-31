@@ -346,7 +346,10 @@ describe('forwarding', () => {
               parse: (value, previous) => Number(value) + Number(previous ?? 0),
             },
           },
-          positionals: { target: { type: 'string', named: true } },
+          positionals: {
+            target: { type: 'string', named: true },
+            files: { type: 'string', named: true, variadic: true },
+          },
         },
         { name: 'free', repeatedOptions: 'last' },
       ],
@@ -357,6 +360,7 @@ describe('forwarding', () => {
       [['run', '--tag', 'a', '--tag', 'b'], { tag: ['a', 'b'] }],
       [['run', '--input', 'a', '--input', 'b'], { input: ['a', 'b'] }],
       [['run', '--sum', '1', '--sum', '2'], { sum: 3 }],
+      [['run', '--files', 'a', 'b'], { files: ['a', 'b'] }],
       [['--budget', '1', '--budget', '2', 'free', '-dd'], { budget: '2', dryRun: true }],
     ] as const) {
       expect(parse(command, argv).args).toMatchObject(args);
@@ -371,6 +375,7 @@ describe('forwarding', () => {
       [['run', '-dd'], '-d, --dry-run'],
       [['run', '--label', 'a', '--label', 'b'], '--label <string>'],
       [['run', '--target', 'a', '--target', 'b'], '--target <string>'],
+      [['run', '--files', 'a', '--files', 'b'], '--files <string...>'],
     ] as const) {
       expect(usageError(command, [...argv]).message).toBe(`option '${label}' cannot be repeated`);
     }

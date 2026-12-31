@@ -1,8 +1,11 @@
 import type { Command, Option, Positional } from './types.js';
 
+/** An option, or a `named` positional in the form of one. */
+export type ScopedOption = Option & { isPositional?: true };
+
 export interface Flag {
   key: string;
-  option: Option;
+  option: ScopedOption;
   negated: boolean;
 }
 
@@ -10,7 +13,7 @@ export interface Flag {
 export interface Scope {
   path: readonly [Command, ...Command[]];
   command: Command;
-  options: ReadonlyMap<string, Option>;
+  options: ReadonlyMap<string, ScopedOption>;
   flags: ReadonlyMap<string, Flag>;
 }
 
@@ -57,6 +60,11 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
   return Object.keys(positionals).length > 0;
 }
 
+/** Whether the option can be given again even where `repeatedOptions` is `'error'`. */
+export function canBeRepeated({ once, isPositional, ...option }: ScopedOption): boolean {
+  return once === undefined ? !isPositional && 'multiple' in option && Boolean(option.multiple) : !once;
+}
+
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
@@ -65,7 +73,10 @@ export function aliasesOf({ alias = [] }: { alias?: string | readonly string[] }
   return typeof alias === 'string' ? [alias] : alias;
 }
 
-function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: ReadonlyMap<string, Option>): Scope {
+function extendScope(
+  path: readonly [Command, ...Command[]],
+  inheritedOptions: ReadonlyMap<string, ScopedOption>
+): Scope {
   const command = path.at(-1)!;
   validateStructure(command);
 
@@ -97,8 +108,8 @@ function extendScope(path: readonly [Command, ...Command[]], inheritedOptions: R
   };
 }
 
-function collectOwnOptions(command: Command): Map<string, Option> {
-  const options = new Map(Object.entries(command.options ?? {}));
+function collectOwnOptions(command: Command): Map<string, ScopedOption> {
+  const options = new Map<string, ScopedOption>(Object.entries(command.options ?? {}));
   for (const [key, positional] of Object.entries(command.positionals ?? {})) {
     assertKey(command, key);
     if (options.has(key)) throw new Error(`Command '${command.name}' defines '${key}' twice.`);
@@ -108,11 +119,11 @@ function collectOwnOptions(command: Command): Map<string, Option> {
   return options;
 }
 
-function toOption({ variadic, required: _, default: __, ...positional }: Positional): Option {
-  return { ...positional, multiple: variadic && 'greedy' };
+function toOption({ variadic, required: _, default: __, ...positional }: Positional): ScopedOption {
+  return { ...positional, multiple: variadic && 'greedy', isPositional: true };
 }
 
-function flagsOf(key: string, option: Option): [string, Flag][] {
+function flagsOf(key: string, option: ScopedOption): [string, Flag][] {
   const names = [...new Set([key.length > 1 ? longName(key) : key, key, ...aliasesOf(option)])];
   const negation = option.type === 'boolean' ? (option.negation ?? 'allow') : 'forbid';
   return names.flatMap((name): [string, Flag][] => {
