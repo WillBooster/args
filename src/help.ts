@@ -174,8 +174,13 @@ function collectConflictTargets(
 function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
   const { command } = scope;
   if (!isRunnable(command)) {
+    const unknownRule =
+      command.defaultCommand === undefined && inherited(scope, 'unknownOptions') === 'separate'
+        ? describeUnknownOptions('separate', ' before a subcommand')
+        : false;
     const booleanRule = describeBooleanRules(scope, booleans, 'before a subcommand, ');
     const rules = [
+      unknownRule,
       booleanRule,
       command.defaultCommand !== undefined &&
         `see help for default command '${command.defaultCommand}' for its arguments, options, and parsing rules`,
