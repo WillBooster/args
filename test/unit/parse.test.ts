@@ -295,7 +295,7 @@ describe('forwarding', () => {
         verbose: { type: 'boolean', alias: 'v' },
       },
       commands: [child],
-    } as const;
+    } as const satisfies Command;
 
     for (const [argv, args] of [
       [['run', '-vd'], { verbose: true, dryRun: true }],
