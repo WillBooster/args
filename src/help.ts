@@ -149,11 +149,22 @@ function describe(definition: Option | Positional, compactScope?: Scope, optionK
       definition.allowDashValue &&
       definition.valueOptional !== 'inline' &&
       'allow-dash',
-    !secret && 'choices' in definition && definition.choices && `choices: ${definition.choices.join(', ')}`,
+    !secret && formatChoices(definition, Boolean(compactScope)),
     !secret && definition.default !== undefined && `default: ${JSON.stringify(definition.default)}`,
     conflicts.length > 0 && `conflicts with option keys: ${conflicts.join(', ')}`,
   ].filter(Boolean);
-  return [definition.description, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
+  const text = compactScope ? definition.description?.replaceAll(/\s*\n\s*/gu, ' ').trim() : definition.description;
+  return [text, notes.length > 0 && `(${notes.join('; ')})`].filter(Boolean).join(' ');
+}
+
+function formatChoices(definition: Option | Positional, compact: boolean): string | false {
+  if (!('choices' in definition) || !definition.choices) return false;
+  const values = compact ? definition.choices.map(formatCompactChoice) : definition.choices;
+  return `choices: ${values.join(', ')}`;
+}
+
+function formatCompactChoice(choice: string): string {
+  return choice === '' || /[\s\p{Cc},;)"]/u.test(choice) ? JSON.stringify(choice) : choice;
 }
 
 function visibleConflicts(definition: Option | Positional, options: ReadonlyMap<string, Option>): string[] {
