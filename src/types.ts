@@ -23,7 +23,8 @@ interface CommonOption extends ForeignNames {
   /**
    * Whether a second occurrence in any spelling, `--no-name` included, is rejected (`true`) or allowed (`false`). By
    * default, it is allowed with `multiple`, and `repeatedOptions` of the command decides otherwise. When it is allowed,
-   * `multiple` collects the occurrences, and without it the last one wins.
+   * `multiple` collects the occurrences, and without it the last one wins, whose `parse` gets the previous result and
+   * can combine both.
    */
   once?: boolean;
   /** Keys of options that cannot be given together with this one. */
