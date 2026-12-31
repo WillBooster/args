@@ -160,7 +160,7 @@ What changes for the users of the command:
 
 - An option without its value and a number that is not a number are errors. yargs passes an empty string or `NaN` on.
 - Values stay as they were typed. yargs turns the positional `1.0` into `1`.
-- The last of repeated options wins, unless `multiple` collects them, or `once: true` or `repeatedOptions: 'error'` rejects them. yargs makes an array of them.
+- The last of repeated options wins by default. `multiple` collects them, and `once` and `repeatedOptions` decide whether repeating one is an error. yargs makes an array of them.
 - `--no-x` works only for booleans, and `--flag false` needs `detachedBooleans`.
 - Options of a subcommand must follow its name.
 - Too many positionals are always an error. yargs ignores them in some commands that have subcommands.
