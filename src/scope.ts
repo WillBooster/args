@@ -1,13 +1,8 @@
 import type { Command, Option, Positional } from './types.js';
 
-const isPositional = Symbol('isPositional');
-
-/** An option, or a `named` positional in the form of one. */
-export type ScopedOption = Option & { [isPositional]?: true };
-
 export interface Flag {
   key: string;
-  option: ScopedOption;
+  option: Option;
   negated: boolean;
 }
 
@@ -15,16 +10,18 @@ export interface Flag {
 export interface Scope {
   path: readonly [Command, ...Command[]];
   command: Command;
-  options: ReadonlyMap<string, ScopedOption>;
+  options: ReadonlyMap<string, Option>;
+  /** Keys of the options that can be given again even where `repeatedOptions` is `'error'`. */
+  repeatable: ReadonlySet<string>;
   flags: ReadonlyMap<string, Flag>;
 }
 
 export function createScope(root: Command): Scope {
-  return extendScope([root], new Map());
+  return extendScope([root]);
 }
 
 export function enterCommand(scope: Scope, command: Command): Scope {
-  return extendScope([...scope.path, command], scope.options);
+  return extendScope([...scope.path, command], scope);
 }
 
 /** The value of an inherited setting. */
@@ -62,12 +59,6 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
   return Object.keys(positionals).length > 0;
 }
 
-/** Whether the option can be given again even where `repeatedOptions` is `'error'`. */
-export function canBeRepeated(option: ScopedOption): boolean {
-  if (option[isPositional]) return false;
-  return option.once === undefined ? 'multiple' in option && Boolean(option.multiple) : !option.once;
-}
-
 export function longName(key: string): string {
   return key.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
@@ -76,10 +67,7 @@ export function aliasesOf({ alias = [] }: { alias?: string | readonly string[] }
   return typeof alias === 'string' ? [alias] : alias;
 }
 
-function extendScope(
-  path: readonly [Command, ...Command[]],
-  inheritedOptions: ReadonlyMap<string, ScopedOption>
-): Scope {
+function extendScope(path: readonly [Command, ...Command[]], parent?: Scope): Scope {
   const command = path.at(-1)!;
   validateStructure(command);
 
@@ -102,17 +90,24 @@ function extendScope(
   }
 
   // A command can redeclare an inherited option, whose old spellings must then disappear.
-  const kept = [...inheritedOptions].filter(([key]) => !own.has(key));
+  const kept = [...(parent?.options ?? [])].filter(([key]) => !own.has(key));
+  // Taken from `command.options`, because a `named` positional is never exempt, whatever its definition carries along.
+  const ownRepeatable = Object.entries(command.options ?? {}).filter(([, option]) => canBeRepeated(option));
   return {
     path,
     command,
     options: new Map([...own, ...kept]),
+    repeatable: new Set([...ownRepeatable, ...kept.filter(([key]) => parent?.repeatable.has(key))].map(([key]) => key)),
     flags: new Map([...kept.flatMap(([key, option]) => flagsOf(key, option)), ...ownFlags]),
   };
 }
 
-function collectOwnOptions(command: Command): Map<string, ScopedOption> {
-  const options = new Map<string, ScopedOption>(Object.entries(command.options ?? {}));
+function canBeRepeated(option: Option): boolean {
+  return option.once === undefined ? 'multiple' in option && Boolean(option.multiple) : !option.once;
+}
+
+function collectOwnOptions(command: Command): Map<string, Option> {
+  const options = new Map(Object.entries(command.options ?? {}));
   for (const [key, positional] of Object.entries(command.positionals ?? {})) {
     assertKey(command, key);
     if (options.has(key)) throw new Error(`Command '${command.name}' defines '${key}' twice.`);
@@ -122,11 +117,11 @@ function collectOwnOptions(command: Command): Map<string, ScopedOption> {
   return options;
 }
 
-function toOption({ variadic, required: _, default: __, ...positional }: Positional): ScopedOption {
-  return { ...positional, multiple: variadic && 'greedy', [isPositional]: true };
+function toOption({ variadic, required: _, default: __, ...positional }: Positional): Option {
+  return { ...positional, multiple: variadic && 'greedy' };
 }
 
-function flagsOf(key: string, option: ScopedOption): [string, Flag][] {
+function flagsOf(key: string, option: Option): [string, Flag][] {
   const names = [...new Set([key.length > 1 ? longName(key) : key, key, ...aliasesOf(option)])];
   const negation = option.type === 'boolean' ? (option.negation ?? 'allow') : 'forbid';
   return names.flatMap((name): [string, Flag][] => {
