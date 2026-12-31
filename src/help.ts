@@ -127,7 +127,8 @@ function compactOptionRow(
   booleans?: BooleanSummary
 ): Row {
   const label = compactFlagLabel(key, option, scope);
-  const repeatable = rejectsRepetition(scope) && canBeRepeated(scope, key);
+  // The help of a command that only groups others tells nothing, because the selected subcommand decides.
+  const repeatable = isRunnable(scope.command) && rejectsRepetition(scope) && canBeRepeated(scope, key);
   if (!label) return [`option key ${key}`, describe(option, scope, { repeatable })];
   return [label, describe(option, scope, { ...compactOptionExtras(key, conflictTargets, booleans), repeatable })];
 }
@@ -208,9 +209,8 @@ function describeRepetition(scope: Scope): string | false {
   return inherited(scope, 'repeatedOptions') === 'last' && `options can be repeated unless marked once${suffix}`;
 }
 
-/** False for a command that only groups others, because the subcommand that is selected decides. */
 function rejectsRepetition(scope: Scope): boolean {
-  return isRunnable(scope.command) && inherited(scope, 'repeatedOptions') === 'error';
+  return inherited(scope, 'repeatedOptions') === 'error';
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
