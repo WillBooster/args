@@ -62,7 +62,12 @@ await runCli(
             conflicts: ['dryRun', 'syncBase', 'secret'],
             description: 'First line.\n\nSecond line.',
           },
+          tag: { type: 'string', multiple: 'greedy', valueOptional: 'inline', description: 'Filter tag' },
+          version: { type: 'string', description: 'Target version' },
           token: { type: 'string', secret: true, default: 'hidden-default', choices: ['hidden-choice'] },
+        },
+        positionals: {
+          count: { type: 'number', description: 'Max items' },
         },
       }),
       { name: 'large', description: 'x '.repeat(200_000) },
