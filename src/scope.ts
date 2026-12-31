@@ -1,7 +1,9 @@
 import type { Command, Option, Positional } from './types.js';
 
+const isPositional = Symbol('isPositional');
+
 /** An option, or a `named` positional in the form of one. */
-export type ScopedOption = Option & { isPositional?: true };
+export type ScopedOption = Option & { [isPositional]?: true };
 
 export interface Flag {
   key: string;
@@ -63,7 +65,7 @@ export function hasPositionals({ positionals = {} }: Command): boolean {
 /** Whether the option can be given again even where `repeatedOptions` is `'error'`. */
 export function canBeRepeated(option: ScopedOption): boolean {
   if (option.once !== undefined) return !option.once;
-  return !option.isPositional && 'multiple' in option && Boolean(option.multiple);
+  return !option[isPositional] && 'multiple' in option && Boolean(option.multiple);
 }
 
 export function longName(key: string): string {
@@ -121,7 +123,7 @@ function collectOwnOptions(command: Command): Map<string, ScopedOption> {
 }
 
 function toOption({ variadic, required: _, default: __, ...positional }: Positional): ScopedOption {
-  return { ...positional, multiple: variadic && 'greedy', isPositional: true };
+  return { ...positional, multiple: variadic && 'greedy', [isPositional]: true };
 }
 
 function flagsOf(key: string, option: ScopedOption): [string, Flag][] {
