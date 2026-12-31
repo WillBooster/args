@@ -208,8 +208,9 @@ function describeRepetition(scope: Scope): string | false {
   return inherited(scope, 'repeatedOptions') === 'last' && `options can be repeated unless marked once${suffix}`;
 }
 
+/** False for a command that only groups others, because the subcommand that is selected decides. */
 function rejectsRepetition(scope: Scope): boolean {
-  return inherited(scope, 'repeatedOptions') === 'error';
+  return isRunnable(scope.command) && inherited(scope, 'repeatedOptions') === 'error';
 }
 
 function describeUnknownOptions(mode: Command['unknownOptions'], before: string): string | false {
