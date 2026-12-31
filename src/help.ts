@@ -193,12 +193,21 @@ function renderParsingRules(scope: Scope, booleans: BooleanSummary): string {
     inherited(scope, 'doubleDash') === 'separate' && `--${beforePositional} separates remaining args from positionals`,
     optionsFirst && 'everything from the first positional on is literal, including options and --',
     describeUnknownOptions(inherited(scope, 'unknownOptions'), beforePositional),
-    rejectsRepetition(scope) &&
-      [...scope.options.values()].some(({ hidden }) => !hidden) &&
-      `options cannot be repeated unless marked repeatable${command.commands ? ' (the help of a subcommand tells its own rule)' : ''}`,
+    [...scope.options.values()].some(({ hidden }) => !hidden) && describeRepetition(scope),
     describeBooleanRules(scope, booleans),
   ].filter(Boolean);
   return rules.length > 0 ? `Parsing: ${rules.join('; ')}` : '';
+}
+
+function describeRepetition(scope: Scope): string | false {
+  if (rejectsRepetition(scope)) {
+    return `options cannot be repeated unless marked repeatable${scope.command.commands ? ' (the help of a subcommand tells its own rule)' : ''}`;
+  }
+  // Only the help of a parent can have told the reader otherwise.
+  return (
+    scope.path.some(({ repeatedOptions }) => repeatedOptions === 'error') &&
+    'options can be repeated unless marked once'
+  );
 }
 
 function rejectsRepetition(scope: Scope): boolean {
