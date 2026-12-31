@@ -259,8 +259,12 @@ function collectOrphanNegations(key: string, option: Option, positives: readonly
   const positiveSet = new Set(positives);
   const kebab = longName(key);
   const kebabNegated = scope.flags.get(`--no-${kebab}`);
-  const kebabNegatedOwned = kebabNegated?.key === key && kebabNegated.negated;
-  const names = [...new Set([...aliasesOf(option), kebab, ...(kebabNegatedOwned ? [] : [key])])];
+  const kebabPairIntact =
+    positiveSet.has(`--${kebab}`) &&
+    kebabNegated?.key === key &&
+    kebabNegated.negated &&
+    scope.flags.get(`--${key}`)?.key === key;
+  const names = [...new Set([...aliasesOf(option), kebab, ...(kebabPairIntact ? [] : [key])])];
   return names
     .toSorted((left, right) => left.length - right.length)
     .filter((name) => name.length > 1 && !positiveSet.has(`--${name}`))
